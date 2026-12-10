@@ -1,0 +1,66 @@
+name: Build, test and publish game
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: game-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-18 lld-18
+          clang++-18 --version
+          node --version
+      - name: Build WebAssembly
+        run: |
+          cmake -S . -B build -DWASM_CLANG=/usr/bin/clang++-18 -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel
+      - name: Run headless bot tests
+        run: ctest --test-dir build --output-on-failure --no-tests=error
+      - name: Install browser test runner
+        run: |
+          npm install --no-save --package-lock=false playwright@1.58.2
+          npx playwright install --with-deps chromium
+      - name: Run browser smoke test
+        run: node tests/browser.mjs
+      - name: Package tested game
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          mkdir -p dist
+          cp build/index.html dist/index.html
+      - name: Upload Pages artifact
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build-and-test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy tested build
+        id: deployment
+        uses: actions/deploy-pages@v4

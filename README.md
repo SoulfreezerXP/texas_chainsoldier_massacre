@@ -25,7 +25,13 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-Open build/index.html. The committed root index.html is a self-contained snapshot of the prototype for static hosting. To publish a new tested build, replace it with build/index.html. GitHub Pages can serve it from main / (root) after the owner enables Pages. No deployment configuration or CI has been enabled yet.
+Open build/index.html. The committed root index.html is the original self-contained snapshot. CI builds a fresh index.html from source, tests it and publishes only the generated artifact; do not edit the snapshot for new releases.
+
+## Continuous integration and deployment
+
+GitHub Actions runs on pushes to main/develop, pull requests targeting those branches, and manual dispatch. The workflow builds the C++ source, checks the four headless bot cases and runs a Chromium/WebGL 2 smoke test using software rendering. Only successful main builds are deployed. GitHub Pages must be enabled once in Settings → Pages → Source: GitHub Actions. The published URL is https://soulfreezerxp.github.io/texas_chainsoldier_massacre/.
+
+Inspect workflow logs before declaring a change tested. Browser smoke tests do not establish device performance or subjective gameplay quality.
 
 ## Source layout
 
@@ -33,5 +39,7 @@ Open build/index.html. The committed root index.html is a self-contained snapsho
 - web/template.html: browser host and rendering
 - tools/embed_wasm.py: embed the compiled module into a standalone HTML file
 - tests/bot.mjs: deterministic headless bot checks
+- tests/browser.mjs: browser smoke test
+- .github/workflows/game.yml: build, test and deploy
 
 Keep gameplay experiments small and playable. Test the existing behavior before changing it. No license or final release name rights have been decided.

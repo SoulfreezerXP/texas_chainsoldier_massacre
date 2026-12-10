@@ -1,199 +1,187 @@
-// Prototype 1: side-scrolling movement and destructible robot.
-// All simulation coordinates are world units, independent of display resolution.
+// Prototype 2: movement, local terrain destruction and humanoid targets.
+// World coordinates and collision cells are independent of screen resolution.
 using U = unsigned;
 extern "C" float sine(float);
 extern "C" float cosine(float);
-
-constexpr int W = 480, H = 280, S = 5, OX = 790, OY = 82, Max = 14000;
-constexpr float WorldWidth = 1600, Floor = 232, WalkSpeed = 170;
-constexpr float SawNear = 18, SawFar = 94;
-struct Pixel { float x, y; U color; bool alive; };
-struct Part { float x, y, vx, vy, life, s; U color; bool oil; };
-struct Stain { float x, y, s; U color; };
-struct Instance { float x, y, w, h, r, g, b, a, texture; };
-static Pixel pixels[660];
-static Part parts[Max];
-static Stain stains[Max];
-static Instance instances[Max * 2];
-static unsigned char sprite[22 * 30 * 4];
-static int n, np, ns, ni, removed, botRow, result, direction, facing;
-static bool held, bot;
-static float playerX, camera, aimY, clockTime, load, walkTime;
+constexpr int W=960,H=540,Cell=8,NX=512,NY=224,Ground=624,S=2,Enemies=3,Max=14000;
+constexpr float WorldWidth=NX*Cell,WorldHeight=NY*Cell,Speed=420,Gravity=1800,JumpSpeed=1450;
+constexpr float HalfWidth=12,Height=64;
+struct Pixel {float x,y;U color;bool alive;};
+struct Part {float x,y,vx,vy,life,s;U color;bool oil;};
+struct Stain {float x,y,s;U color;};
+struct Instance {float x,y,w,h,r,g,b,a,texture;};
+static unsigned char terrain[NY][NX],sprite[22*30*4];
+static Pixel pixels[Enemies*660];
+static Part parts[Max]; static Stain stains[Max]; static Instance instances[Max*2];
+static int n,np,ns,ni,removed,dug,direction,facing,botRow,result;
+static bool held,bot,down,grounded,jumpQueued;
+static float px,py,vy,cx,cy,aimOffset,clockTime,load,walkTime;
 static U rng;
-
-static float min(float a, float b) { return a < b ? a : b; }
-static float max(float a, float b) { return a > b ? a : b; }
-static float clamp(float a, float lo, float hi) { return min(max(a, lo), hi); }
-static float rnd() {
-    rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5;
-    return float(rng >> 8) / 16777216.f;
+static float min(float a,float b){return a<b?a:b;}
+static float max(float a,float b){return a>b?a:b;}
+static float clamp(float a,float lo,float hi){return min(max(a,lo),hi);}
+static float absValue(float a){return a<0?-a:a;}
+static float rnd(){rng^=rng<<13;rng^=rng>>17;rng^=rng<<5;return float(rng>>8)/16777216.f;}
+static int cell(float x){return x<0?-1:int(x/Cell);}
+static int material(int x,int y){if(x<0||x>=NX||y>=NY)return 2;if(y<0)return 0;return terrain[y][x];}
+static bool solid(float x,float y,float w,float h){
+    for(int j=cell(y);j<=cell(y+h-.01f);++j)
+        for(int i=cell(x);i<=cell(x+w-.01f);++i)if(material(i,j))return true;
+    return false;
 }
-static float roundValue(float x) { return float(int(x + (x < 0 ? -.5f : .5f))); }
-static void rect(float x, float y, float w, float h, U c, float a = 1, float texture = 0) {
-    x -= camera;
-    if (ni >= Max * 2 || x + w < 0 || x > W || y + h < 0 || y > H) return;
-    instances[ni++] = {x, y, w, h, float(c >> 16 & 255) / 255,
-                       float(c >> 8 & 255) / 255, float(c & 255) / 255, a, texture};
+static bool overlaps(float x,float y,float w,float h,float l,float t,float r,float b){
+    return x+w>l&&x<r&&y+h>t&&y<b;
 }
-
+static void rect(float x,float y,float w,float h,U c,float a=1,float texture=0){
+    x-=cx;y-=cy;if(ni>=Max*2||x+w<0||x>W||y+h<0||y>H)return;
+    instances[ni++]={x,y,w,h,float(c>>16&255)/255,float(c>>8&255)/255,float(c&255)/255,a,texture};
+}
+static void emit(float x,float y,U color,float size,bool oil){
+    if(np>=Max)return;
+    parts[np++]={x,y,(rnd()-.5f)*300+facing*50,-40-rnd()*240,1.2f+rnd()*1.5f,size,color,oil};
+}
+static void blade(float& l,float& t,float& r,float& b){
+    if(down){l=px-17;r=px+17;t=py-28;b=py+49;}
+    else{float a=px+facing*12,z=px+facing*68;l=min(a,z);r=max(a,z);t=py+aimOffset-10;b=py+aimOffset+10;}
+}
+static void cut(){
+    float l,t,r,b;blade(l,t,r,b);
+    for(int j=max(0,cell(t));j<=min(NY-1,cell(b));++j)
+        for(int i=max(0,cell(l));i<=min(NX-1,cell(r));++i){
+            if(terrain[j][i]!=1||!overlaps(i*Cell,j*Cell,Cell,Cell,l,t,r,b))continue;
+            terrain[j][i]=0;++dug;load=1;
+            for(int k=0;k<3;++k)emit(i*Cell+4,j*Cell+4,k%2?0x9b6946:0x694a37,2+rnd()*4,false);
+        }
+    for(int i=0;i<n;++i){
+        auto& p=pixels[i];if(!p.alive||!overlaps(p.x,p.y,S,S,l,t,r,b))continue;
+        p.alive=false;++removed;load=1;emit(p.x,p.y,p.color,S,false);
+        constexpr U colors[]={0x641d17,0x9e2f20,0xd24928,0xee7250};
+        for(int k=0;k<18;++k)emit(p.x+1,p.y+1,colors[k%4],1+rnd()*2,true);
+    }
+}
 extern "C" {
-void reset() {
-    n = np = ns = removed = botRow = result = direction = 0;
-    held = bot = false;
-    facing = 1;
-    playerX = 100;
-    camera = 0;
-    aimY = 151;
-    clockTime = load = walkTime = 0;
-    rng = 872341u;
-for(int i=0;i<22*30*4;i++)sprite[i]=0;
-for(int y=0;y<30;y++)for(int x=0;x<22;x++){
-bool head=y>=1&&y<=7&&x>=6&&x<=15,neck=y==8&&x>=9&&x<=12,body=y>=9&&y<=20&&x>=5&&x<=16,arms=y>=10&&y<=21&&((x>=1&&x<=3)||(x>=18&&x<=20)),shoulder=y>=9&&y<=12&&x>=3&&x<=18,legs=y>=21&&y<=28&&((x>=5&&x<=9)||(x>=12&&x<=16)),feet=y==29&&((x>=4&&x<=9)||(x>=12&&x<=17));
-if(!(head||neck||body||arms||shoulder||legs||feet))continue;
-U c=(x+y)%5==0?0x687c8c:0xa9b8c2;if(x==5||x==16||y==9||y==20)c=0x546776;if(head&&y>=3&&y<=4&&((x>=7&&x<=8)||(x>=13&&x<=14)))c=0x7cddff;if(body&&y>=12&&y<=16&&x>=9&&x<=12)c=0x2d87bf;
-pixels[n++]={float(OX+x*S),float(OY+y*S),c,true};int k=(y*22+x)*4;sprite[k]=c>>16;sprite[k+1]=c>>8;sprite[k+2]=c;sprite[k+3]=255;
-}}
-void move(int d) { if (!bot) direction = d < 0 ? -1 : d > 0 ? 1 : 0; }
-void aim(float y) { if (!bot) aimY = clamp(y, OY + 4, Floor - 4); }
-void press(int p) { if (!bot) held = p != 0; }
-void start_bot() { reset(); bot = true; }
-int active() { return held || bot; }
-int running_bot() { return bot; }
-int count() { return n; }
-int cut_count() { return removed; }
-int bot_result() { return result; }
-float motor_load() { return load; }
-float time_value() { return clockTime; }
-int particle_count() { return np; }
-float player_x() { return playerX; }
-float camera_x() { return camera; }
-float saw_y() { return aimY; }
-int facing_direction() { return facing; }
-const void* sprite_data() { return sprite; }
-const void* instance_data() { return instances; }
-
-void step(float dt) {
-    dt = clamp(dt, 0, .035f);
-    clockTime += dt;
-    // The bot drives the same movement and saw controls as a player.
-    // It sweeps alternate directions across the robot at successive heights.
-    if (bot) {
-        const float left = OX - SawFar - 8;
-        const float right = OX + 22 * S + SawFar + 8;
-        const float destination = botRow % 2 == 0 ? right : left;
-        aimY = min(OY + 4 + botRow * 12, Floor - 4);
-        direction = botRow % 2 == 0 ? 1 : -1;
-        if ((direction > 0 && playerX >= destination) ||
-            (direction < 0 && playerX <= destination)) {
-            ++botRow;
-            if (botRow >= 13) {
-                bot = false;
-                direction = 0;
-                int dead = 0;
-                for (int i = 0; i < n; ++i) if (!pixels[i].alive) ++dead;
-                result = removed == n && dead == removed ? 1 : -1;
-            } else {
-                direction = -direction;
-                aimY = min(OY + 4 + botRow * 12, Floor - 4);
-            }
-        }
+void reset(){
+    n=np=ns=removed=dug=direction=botRow=result=0;facing=1;held=bot=down=jumpQueued=false;grounded=true;
+    px=100;py=Ground;vy=cx=0;cy=Ground-H*.73f;aimOffset=-30;clockTime=load=walkTime=0;rng=872341u;
+    for(int y=0;y<NY;++y)for(int x=0;x<NX;++x){
+        const bool dirt=x>=128&&x<320&&y>=Ground/Cell&&y<166&&x!=224;
+        const bool steel=(y>=Ground/Cell&&!dirt&&(x<128||x>=320||y>=166||x==224));
+        terrain[y][x]=dirt?1:steel?2:0;
     }
-    if (direction) {
-        facing = direction;
-        playerX = clamp(playerX + direction * WalkSpeed * dt, 28, WorldWidth - 28);
-        walkTime += dt;
+    for(int i=0;i<22*30*4;++i)sprite[i]=0;
+    constexpr int targets[]={480,720,900};
+    for(int y=0;y<30;++y)for(int x=0;x<22;++x){
+        bool head=y>=1&&y<=7&&x>=6&&x<=15,neck=y==8&&x>=9&&x<=12,body=y>=9&&y<=20&&x>=5&&x<=16,arms=y>=10&&y<=21&&((x>=1&&x<=3)||(x>=18&&x<=20)),shoulder=y>=9&&y<=12&&x>=3&&x<=18,legs=y>=21&&y<=28&&((x>=5&&x<=9)||(x>=12&&x<=16)),feet=y==29&&((x>=4&&x<=9)||(x>=12&&x<=17));
+        if(!(head||neck||body||arms||shoulder||legs||feet))continue;
+        U c=0x48535e;
+        if(head||neck||arms)c=(x+y)%5?0xc99a76:0x986b55;
+        if(head&&y<=2)c=0x514139;
+        if(head&&y==4)c=0x762f28;
+        if(body||shoulder)c=(x+y)%5?0x65746b:0x46534c;
+        if(legs)c=0x384551;if(feet)c=0x242b31;
+        for(int e=0;e<Enemies;++e)pixels[n++]={float(targets[e]+x*S),float(Ground-30*S+y*S),c,true};
+        int k=(y*22+x)*4;sprite[k]=c>>16;sprite[k+1]=c>>8;sprite[k+2]=c;sprite[k+3]=255;
     }
-    camera = clamp(playerX - W * .38f, 0, WorldWidth - W);
-    const float bladeStart = playerX + facing * SawNear;
-    const float bladeEnd = playerX + facing * SawFar;
-    const float cutLeft = min(bladeStart, bladeEnd);
-    const float cutRight = max(bladeStart, bladeEnd);
-    if (active()) for (int i = 0; i < n; ++i) {
-        auto& p = pixels[i];
-        if (!p.alive || p.x + S <= cutLeft || p.x >= cutRight ||
-            p.y + S <= aimY - 7 || p.y >= aimY + 7) continue;
-        p.alive = false;
-        ++removed;
-        load = 1;
-        if (np < Max) parts[np++] = {p.x, p.y, facing * (50 + rnd() * 110),
-            (rnd() - .5f) * 140 - 25, 1.5f, S, p.color, false};
-        constexpr U colors[] = {0x641d17, 0x9e2f20, 0xd24928, 0xee7250};
-        for (int j = 0; j < 18 && np < Max; ++j) {
-            const float angle = -3.14159265f * .52f + (rnd() - .5f) * 2.5f;
-            const float speed = 65 + rnd() * 240;
-            parts[np++] = {p.x + 2, p.y + 2, facing * (cosine(angle) * speed + 65),
-                sine(angle) * speed, 1.6f + rnd() * 1.1f, float(1 + int(rnd() * 4)),
-                colors[j % 4], true};
-        }
-    }
-    load = max(0, load - dt * 4);
-    int next = 0;
-    for (int i = 0; i < np; ++i) {
-        auto p = parts[i];
-        p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 210 * dt; p.life -= dt;
-        if (p.y >= Floor && p.life > 0) {
-            if (p.oil) {
-                if (ns < Max) stains[ns++] = {clamp(p.x, 0, WorldWidth - 3),
-                    Floor + rnd() * 5, p.s * 2 + rnd() * 5, p.color};
-                p.life = 0;
-            } else {
-                p.y = Floor; p.vy = 0; p.vx *= .94f;
-            }
-        }
-        if (p.life > 0) parts[next++] = p;
-    }
-    np = next;
 }
-int render() {
-    ni = 0;
-    // Placeholder test area, not final scenery.
-    rect(0, Floor, WorldWidth, H - Floor, 0x26323b);
-    rect(0, Floor, WorldWidth, 3, 0x82919b);
-    for (int x = 0; x < WorldWidth; x += 80) {
-        rect(x, 0, 1, Floor, 0x293744);
-        rect(x, Floor + 3, 2, H - Floor - 3, 0x18212b);
-        rect(x + 4, Floor + 14, 28, 2, 0x354552);
+void move(int d){if(!bot)direction=d<0?-1:d>0?1:0;}
+void aim(float y){if(!bot){down=y>py-cy+8;aimOffset=clamp(y+cy-py,-52,-10);}}
+void drill(int p){if(!bot){down=p!=0;if(!down)aimOffset=-30;}}
+void jump(){if(!bot)jumpQueued=true;}
+void press(int p){if(!bot)held=p!=0;}
+void start_bot(){reset();bot=true;}
+int active(){return held||bot;} int running_bot(){return bot;} int count(){return n;}
+int cut_count(){return removed;} int terrain_cut_count(){return dug;} int bot_result(){return result;}
+float motor_load(){return load;} float time_value(){return clockTime;} int particle_count(){return np;}
+float player_x(){return px;} float player_y(){return py;} float camera_x(){return cx;} float camera_y(){return cy;}
+float saw_y(){return py+aimOffset-cy;} int facing_direction(){return facing;} int on_ground(){return grounded;}
+int terrain_at(int x,int y){return material(x,y);}
+const void* sprite_data(){return sprite;} const void* instance_data(){return instances;}
+void step(float dt){
+    dt=clamp(dt,0,.035f);if(dt<=0)return;
+    int steps=int(dt*120)+1;float h=dt/steps;
+    for(int tick=0;tick<steps;++tick){
+        clockTime+=h;
+        if(bot){
+            direction=botRow%2?-1:1;
+            aimOffset=-50+botRow*20;
+            if((direction>0&&px>=990)||(direction<0&&px<=390)){
+                ++botRow;
+                if(botRow>=3){bot=false;direction=0;result=removed==n?1:-1;}
+                else{direction=-direction;aimOffset=-50+botRow*20;}
+            }
+        }
+        if(direction)facing=direction;
+        if(jumpQueued&&grounded){vy=-JumpSpeed;grounded=false;}jumpQueued=false;
+        if(active())cut();
+        float dx=direction*Speed*h;
+        if(!solid(px+dx-HalfWidth,py-Height,2*HalfWidth,Height)){px+=dx;walkTime+=h*absValue(float(direction));}
+        vy=min(vy+Gravity*h,900);
+        float dy=vy*h;
+        grounded=false;
+        if(!solid(px-HalfWidth,py+dy-Height,2*HalfWidth,Height))py+=dy;
+        else{
+            // Resolve the remaining substep up to the nearest solid cell.
+            float sign=dy<0?-1:1;
+            for(float travel=0;travel+0.25f<=absValue(dy);travel+=0.25f){
+                if(solid(px-HalfWidth,py+sign*.25f-Height,2*HalfWidth,Height))break;
+                py+=sign*.25f;
+            }
+            grounded=dy>=0;vy=0;
+        }
+        if(active())cut();
+        load=max(0,load-h*4);
     }
-    for (int y = 40; y < Floor; y += 40) rect(0, y, WorldWidth, 1, 0x24313d);
-    for (int i = 0; i < ns; ++i) {
-        const auto p = stains[i];
-        rect(roundValue(p.x), roundValue(p.y), p.s, 2, p.color);
+    cx=clamp(px-W*.42f,0,WorldWidth-W);
+    cy=clamp(py-H*.73f,0,WorldHeight-H);
+    int next=0;
+    for(int i=0;i<np;++i){
+        auto p=parts[i];p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=380*dt;p.life-=dt;
+        if(p.life>0&&material(cell(p.x),cell(p.y))){
+            if(p.oil){if(ns<Max)stains[ns++]={p.x,p.y-2,p.s*2,p.color};p.life=0;}
+            else{p.vx*=.5f;p.vy=-absValue(p.vy)*.25f;p.y-=3;}
+        }
+        if(p.life>0)parts[next++]=p;
+    }np=next;
+}
+int render(){
+    ni=0;
+    // Render only visible cells; the terrain remains a compact material grid.
+    for(int y=int(cy/96)*96;y<cy+H;y+=96)rect(cx,y,W,1,0x263645);
+    for(int x=int(cx/128)*128;x<cx+W;x+=128)rect(x,cy,1,H,0x263645);
+    for(int y=max(0,cell(cy));y<=min(NY-1,cell(cy+H));++y)
+        for(int x=max(0,cell(cx));x<=min(NX-1,cell(cx+W));++x){
+            int m=terrain[y][x];if(!m)continue;
+            U c=m==1?((x*13+y*7)%7==0?0x9b6946:0x76513b):((x+y)%8==0?0x647681:0x394954);
+            if(!material(x,y-1))c=m==1?0xb18757:0x84949c;
+            rect(x*Cell,y*Cell,Cell,Cell,c);
+        }
+    for(int i=0;i<ns;++i){auto p=stains[i];rect(p.x,p.y,p.s,2,p.color);}
+    // Intact targets use the sprite; damaged targets use surviving pixels.
+    constexpr int targets[]={480,720,900};
+    for(int e=0;e<Enemies;++e){
+        bool damaged=false;for(int i=e;i<n;i+=Enemies)if(!pixels[i].alive){damaged=true;break;}
+        if(!damaged)rect(targets[e],Ground-60,44,60,0xffffff,1,1);
+        else for(int i=e;i<n;i+=Enemies){auto p=pixels[i];if(p.alive)rect(p.x,p.y,S,S,p.color);}
     }
-    if (!removed) rect(OX, OY, 22 * S, 30 * S, 0xffffff, 1, 1);
-    else for (int i = 0; i < n; ++i) {
-        const auto p = pixels[i];
-        if (p.alive) rect(p.x, p.y, S, S, p.color);
-    }
-    // Simple placeholder player, with a two-leg walking animation.
-    const float x = roundValue(playerX);
-    const float stride = direction ? roundValue(sine(walkTime * 15) * 9) : 0;
-    rect(x - 15, Floor - 39, 12, 36, 0x64747c);
-    rect(x + 3 + stride, Floor - 39, 12, 36, 0x8e9ba0);
-    rect(x - 17 - stride, Floor - 7, 17, 7, 0x303b42);
-    rect(x + 2 + stride, Floor - 7, 18, 7, 0x303b42);
-    rect(x - 21, Floor - 94, 42, 57, 0x52636c);
-    rect(x - 16, Floor - 89, 32, 30, 0xa2adb0);
-    rect(x - 16, Floor - 122, 32, 30, 0x7d8c93);
-    rect(x - 12, Floor - 117, 24, 10, 0xc3cdd0);
-    rect(x + (facing > 0 ? 2 : -12), Floor - 110, 10, 5, 0x27343e);
-    const float sawY = roundValue(aimY);
-    const float motorX = x + facing * SawNear;
-    rect(min(x, motorX) - 5, min(Floor - 81, sawY), 10,
-         max(10, (Floor - 81 > sawY ? Floor - 81 - sawY : sawY - Floor + 81)), 0x70818a);
-    rect(motorX - 12, sawY - 12, 24, 24, 0xe2a04b);
-    rect(motorX - 8, sawY - 8, 16, 5, 0x855b2f);
-    const float bladeX = min(motorX, x + facing * SawFar);
-    rect(bladeX, sawY - 7, SawFar - SawNear, 14, 0x6b7b87);
-    rect(bladeX + 3, sawY - 4, SawFar - SawNear - 6, 8, 0xb8c6ce);
-    for (int i = 0; i < 10; ++i) {
-        const float tooth = bladeX + 2 + (i * 7 + (active() ? int(clockTime * 65) % 7 : 0)) % 71;
-        rect(tooth, sawY - 9, 3, 3, 0x27313b);
-        rect(tooth, sawY + 6, 3, 3, 0x27313b);
-    }
-    for (int i = 0; i < np; ++i) {
-        const auto p = parts[i];
-        rect(roundValue(p.x), roundValue(p.y), p.s, p.s, p.color, min(1, p.life * 2));
-    }
+    // Provisional articulated player: skin, tank top, dark glasses and walking legs.
+    float stride=grounded&&direction?sine(walkTime*22)*10:0;
+    float lift=grounded?0:8;
+    rect(px-11+stride,py-23-lift,8,19,0x344c6c);
+    rect(px+3-stride,py-23+lift*.5f,8,19,0x4d6a86);
+    rect(px-13+stride,py-6-lift,12,6,0x22262b);
+    rect(px+2-stride,py-6+lift*.5f,12,6,0x22262b);
+    rect(px-13,py-45,26,23,0x292c33);
+    rect(px-16,py-43,7,18,0xd39b70);rect(px+9,py-43,7,18,0xb67e58);
+    rect(px-8,py-59,16,15,0xd6a47b);
+    rect(px-9,py-63,18,6,0xc3a36a);
+    rect(px-9,py-54,18,5,0x13181d);
+    float l,t,r,b;blade(l,t,r,b);
+    rect(l,t,r-l,b-t,0x8c9da6);
+    if(down){rect(l+7,t+2,r-l-14,b-t-4,0xd1d7d9);rect(px-13,py-33,26,17,0xd59b40);
+        for(int i=0;i<10;++i){float y=t+((i*7+(active()?int(clockTime*85)%7:0))%70);rect(l-2,y,3,3,0x303a44);rect(r,y,3,3,0x303a44);}}
+    else{rect(l+3,t+5,r-l-6,b-t-10,0xd1d7d9);rect(px+facing*12-9,py+aimOffset-12,18,24,0xd59b40);
+        for(int i=0;i<8;++i){float x=l+((i*7+(active()?int(clockTime*85)%7:0))%54);rect(x,t-2,3,3,0x303a44);rect(x,b,3,3,0x303a44);}}
+    for(int i=0;i<np;++i){auto p=parts[i];rect(p.x,p.y,p.s,p.s,p.color,min(1,p.life*2));}
     return ni;
 }
 }

@@ -1,8 +1,8 @@
 # Texas Chainsoldier Massacre
 
-Prototype 001 — pixel destruction of a robot with a chainsaw and blue motor oil.
+Prototype 1 — side-scrolling movement, chainsaw and destructible robot with rust-red motor oil.
 
-Open **index.html** in a browser to play the compiled prototype. Hold and drag with a finger or mouse. The bot button tests the cutting mechanic. Sound starts after interaction.
+Play the latest tested build at https://soulfreezerxp.github.io/texas_chainsoldier_massacre/. Move with the on-screen LEFT/RIGHT buttons or A/D and arrow keys. Hold SAW or Space to cut. Drag vertically on the scene while cutting to adjust saw height, or use W/S or Up/Down. Sound starts after interaction.
 
 ## Current implementation
 
@@ -11,7 +11,7 @@ Open **index.html** in a browser to play the compiled prototype. Hold and drag w
 - JavaScript host for browser input, graphics and Web Audio.
 - No external game engine, assets or runtime libraries.
 
-This is the existing experimental mechanic, not a finished game or final engine architecture. Perspective, movement, game rules, visual style and the long-term toolchain are open decisions. The developer directs design; the AI implements requested changes. Avoid speculative abstractions and unrelated refactoring. Do not copy or modify the separate Soul Engine repository.
+This is the existing experimental mechanic, not a finished game or final engine architecture. The side-view test area and movement are implemented; game rules, final visual style and long-term toolchain remain open. The developer directs design; the AI implements requested changes. Avoid speculative abstractions and unrelated refactoring. Do not copy or modify the separate Soul Engine repository.
 
 ## Build and test
 
@@ -29,7 +29,7 @@ Open build/index.html. The committed root index.html is the original self-contai
 
 ## Continuous integration and deployment
 
-GitHub Actions runs on pushes to main/develop, pull requests targeting those branches, and manual dispatch. The workflow builds the C++ source, checks the four headless bot cases and runs a Chromium/WebGL 2 smoke test using software rendering. Only successful main builds are deployed. GitHub Pages must be enabled once in Settings → Pages → Source: GitHub Actions. The published URL is https://soulfreezerxp.github.io/texas_chainsoldier_massacre/.
+GitHub Actions runs on pushes to main/develop, pull requests targeting those branches, and manual dispatch. The workflow builds the C++ source, checks movement and four headless bot cases and runs a Chromium/WebGL 2 smoke test (including mobile multi-touch) using software rendering. Only successful main builds are deployed. GitHub Pages must be enabled once in Settings → Pages → Source: GitHub Actions. The published URL is https://soulfreezerxp.github.io/texas_chainsoldier_massacre/.
 
 Inspect workflow logs before declaring a change tested. Browser smoke tests do not establish device performance or subjective gameplay quality.
 

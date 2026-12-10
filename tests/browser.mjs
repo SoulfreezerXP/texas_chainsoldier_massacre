@@ -26,14 +26,41 @@ try {
     const backend = await page.locator("#backend").textContent();
     assert.match(backend, /WebAssembly \/ WebGL 2/, "WebGL 2 must work in CI");
     await page.locator("#sound").click();
+    const initialX = await page.evaluate(() => window.experiment.player_x());
+    await page.keyboard.down("ArrowRight");
+    await page.waitForFunction(x => window.experiment.player_x() > x + 250, initialX);
+    assert.ok(await page.evaluate(() => window.experiment.camera_x() > 0));
+    assert.equal(await page.evaluate(() => window.experiment.cut_count()), 0);
+    await page.keyboard.down("Space");
+    await page.waitForFunction(() => window.experiment.cut_count() > 0);
+    await page.keyboard.up("Space");
+    await page.keyboard.up("ArrowRight");
     const box = await page.locator("#game").boundingBox();
     assert.ok(box);
-    await page.mouse.move(box.x + box.width * 0.88, box.y + box.height * 0.44);
+    await page.mouse.move(box.x + box.width * .5, box.y + box.height * .35);
     await page.mouse.down();
-    await page.waitForFunction(() => window.experiment.cut_count() > 0);
+    await page.waitForFunction(() => window.experiment.saw_y() < 120);
     await page.mouse.up();
     await page.locator("#reset").click();
     assert.equal(await page.evaluate(() => window.experiment.cut_count()), 0);
+    assert.equal(await page.evaluate(() => window.experiment.camera_x()), 0);
+    // Exercise actual multi-touch controls on a mobile viewport.
+    const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    mobile.on("pageerror", error => errors.push(error.message));
+    await mobile.goto("http://127.0.0.1:" + server.address().port);
+    await mobile.waitForFunction(() => window.experiment);
+    await mobile.locator("#sound").tap();
+    const cdp = await mobile.context().newCDPSession(mobile);
+    const r = await mobile.locator("#right").boundingBox();
+    const s = await mobile.locator("#saw").boundingBox();
+    const rightPoint = { x: r.x + r.width / 2, y: r.y + r.height / 2, id: 1 };
+    const sawPoint = { x: s.x + s.width / 2, y: s.y + s.height / 2, id: 2 };
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [rightPoint] });
+    await mobile.waitForFunction(() => window.experiment.player_x() > 350);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [rightPoint, sawPoint] });
+    await mobile.waitForFunction(() => window.experiment.cut_count() > 0);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await mobile.close();
     await page.locator("#bot").click();
     const result = await page.evaluate(() => {
         const game = window.experiment;
@@ -42,11 +69,11 @@ try {
     });
     assert.equal(result.result, 1);
     assert.equal(result.cut, result.total);
-    await page.waitForFunction(() => document.querySelector("#status").textContent.includes("Bot-Test OK"));
+    await page.waitForFunction(() => document.querySelector("#status").textContent.includes("Bot test passed"));
     const renderError = await page.evaluate(() => document.querySelector("#game").getContext("webgl2").getError());
     assert.equal(renderError, 0, "WebGL error");
     assert.deepEqual(errors, [], "Browser errors");
-    console.log("PASS: WebAssembly, WebGL 2, pointer interaction, reset, bot");
+    console.log("PASS: WebAssembly, WebGL 2, keyboard, multi-touch, aim, scrolling, reset, bot");
 } finally {
     await browser?.close();
     await new Promise(resolve => server.close(resolve));

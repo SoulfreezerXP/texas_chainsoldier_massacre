@@ -14,7 +14,8 @@ static unsigned char terrain[NY][NX],sprite[22*30*4];
 static Pixel pixels[Enemies*660];
 static Part parts[Max]; static Stain stains[Max]; static Instance instances[Max*2];
 static int n,np,ns,ni,removed,dug,direction,facing,botRow,result;
-static bool held,bot,down,grounded;
+static bool held,bot,grounded;
+static int verticalSaw;
 static float jumpBuffer;
 static float px,py,vy,cx,cy,aimOffset,clockTime,load,walkTime;
 static U rng;
@@ -42,7 +43,8 @@ static void emit(float x,float y,U color,float size,bool oil){
     parts[np++]={x,y,(rnd()-.5f)*300+facing*50,-40-rnd()*240,1.2f+rnd()*1.5f,size,color,oil};
 }
 static void blade(float& l,float& t,float& r,float& b){
-    if(down){l=px-17;r=px+17;t=py-28;b=py+49;}
+    if(verticalSaw>0){l=px-17;r=px+17;t=py-28;b=py+49;}
+    else if(verticalSaw<0){l=px-17;r=px+17;t=py-113;b=py-36;}
     else{float a=px+facing*12,z=px+facing*68;l=min(a,z);r=max(a,z);t=py+aimOffset-10;b=py+aimOffset+10;}
 }
 static void cutTerrain(float l,float t,float r,float b){
@@ -65,7 +67,7 @@ static void cut(){
 }
 extern "C" {
 void reset(){
-    n=np=ns=removed=dug=direction=botRow=result=0;facing=1;held=bot=down=false;grounded=true;jumpBuffer=0;
+    n=np=ns=removed=dug=direction=botRow=result=0;facing=1;held=bot=false;verticalSaw=0;grounded=true;jumpBuffer=0;
     px=100;py=Ground;vy=cx=0;cy=Ground-H*.73f;aimOffset=-30;clockTime=load=walkTime=0;rng=872341u;
     for(int y=0;y<NY;++y)for(int x=0;x<NX;++x){
         const bool dirt=x>=128&&x<320&&y>=Ground/Cell&&y<166&&x!=224;
@@ -88,8 +90,9 @@ void reset(){
     }
 }
 void move(int d){if(!bot)direction=d<0?-1:d>0?1:0;}
-void aim(float y){if(!bot){down=y>py-cy+8;aimOffset=clamp(y+cy-py,-52,-10);}}
-void drill(int p){if(!bot){down=p!=0;if(!down)aimOffset=-30;}}
+void aim(float y){if(!bot){verticalSaw=y>py-cy+8?1:y<py-cy-Height?-1:0;aimOffset=clamp(y+cy-py,-52,-10);}}
+void drill(int p){if(!bot){verticalSaw=p<0?-1:p>0?1:0;if(!verticalSaw)aimOffset=-30;}}
+int saw_direction(){return verticalSaw;}
 void jump(){if(!bot)jumpBuffer=.12f;}
 void cancel_jump(){jumpBuffer=0;}
 void press(int p){if(!bot)held=p!=0;}
@@ -119,7 +122,7 @@ void step(float dt){
         if(direction)facing=direction;
         // A drill jump can push off nearby earth while descending a tunnel.
         bool drillSupport=false;
-        if(jumpBuffer>0&&active()&&down){
+        if(jumpBuffer>0&&active()&&verticalSaw!=0){
             for(int j=max(0,cell(py-Height));j<=min(NY-1,cell(py+56));++j)
                 for(int i=max(0,cell(px-30));i<=min(NX-1,cell(px+30));++i)
                     if(terrain[j][i]==1)drillSupport=true;
@@ -137,9 +140,9 @@ void step(float dt){
         if(!solid(px+dx-HalfWidth,py-Height,2*HalfWidth,Height)){px+=dx;walkTime+=h*absValue(float(direction));}
         vy=min(vy+Gravity*h,900);
         float dy=vy*h;
-        if(active()&&(dy<0||down))
+        if(active()&&(dy<0||verticalSaw>0))
             cutTerrain(px-HalfWidth-2,min(py,py+dy)-Height-2,
-                       px+HalfWidth+2,max(py,py+dy)+(down?2:0));
+                       px+HalfWidth+2,max(py,py+dy)+(verticalSaw>0?2:0));
         grounded=false;
         if(!solid(px-HalfWidth,py+dy-Height,2*HalfWidth,Height))py+=dy;
         else{
@@ -200,7 +203,7 @@ int render(){
     rect(px-9,py-54,18,5,0x13181d);
     float l,t,r,b;blade(l,t,r,b);
     rect(l,t,r-l,b-t,0x8c9da6);
-    if(down){rect(l+7,t+2,r-l-14,b-t-4,0xd1d7d9);rect(px-13,py-33,26,17,0xd59b40);
+    if(verticalSaw){rect(l+7,t+2,r-l-14,b-t-4,0xd1d7d9);rect(px-13,verticalSaw>0?py-33:py-48,26,17,0xd59b40);
         for(int i=0;i<10;++i){float y=t+((i*7+(active()?int(clockTime*85)%7:0))%70);rect(l-2,y,3,3,0x303a44);rect(r,y,3,3,0x303a44);}}
     else{rect(l+3,t+5,r-l-6,b-t-10,0xd1d7d9);rect(px+facing*12-9,py+aimOffset-12,18,24,0xd59b40);
         for(int i=0;i<8;++i){float x=l+((i*7+(active()?int(clockTime*85)%7:0))%54);rect(x,t-2,3,3,0x303a44);rect(x,b,3,3,0x303a44);}}

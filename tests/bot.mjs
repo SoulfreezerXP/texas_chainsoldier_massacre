@@ -28,7 +28,19 @@ game.reset();game.move(1);advance(2.5);game.move(0);game.drill(1);game.press(1);
 game.move(1);advance(3);
 assert.ok(game.player_x()<=224*8-12+.1,"Steel wall must block movement");
 assert.equal(game.terrain_at(224,90),2);
-console.log("PASS movement, diagonal jump, drilling, tunnel clearance, steel and reset");
+// Cut an overhead cell outside the body clearance, then jump with the saw up.
+game.reset();game.move(1);advance(2.5);game.move(0);
+game.drill(1);game.press(1);advance(2);
+game.move(1);advance(.35);game.move(0);
+const roofX=Math.floor(game.player_x()/8),roofY=Math.floor((game.player_y()-100)/8);
+assert.equal(game.terrain_at(roofX,roofY),1,"Overhead dirt before cut");
+game.drill(-1);assert.equal(game.saw_direction(),-1);advance(.05);
+assert.equal(game.terrain_at(roofX,roofY),0,"Upward blade must cut overhead dirt");
+const undergroundY=game.player_y();game.jump();advance(.25);
+assert.ok(game.player_y()<undergroundY-150,"Upward saw must allow tunnel jump");
+game.drill(0);assert.equal(game.saw_direction(),0);
+game.reset();assert.equal(game.saw_direction(),0);
+console.log("PASS movement, diagonal jump, drilling, upward cutting, tunnel clearance, steel and reset");
 for(const dt of [1/120,1/60,1/30,.035]){
  game.start_bot();let steps=0;while(game.running_bot()&&steps++<20000)game.step(dt);
  assert.equal(game.bot_result(),1);assert.equal(game.count(),1176);assert.equal(game.cut_count(),game.count());

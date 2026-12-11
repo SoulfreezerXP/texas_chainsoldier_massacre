@@ -59,6 +59,12 @@ try {
     await page.keyboard.press("KeyW");
     await page.waitForFunction(x => window.experiment.player_y() < 400 && window.experiment.player_x()>x+50,jumpX);
     await page.keyboard.up("KeyD");
+    await page.keyboard.down("Space");
+    await page.keyboard.down("KeyW");
+    await page.waitForFunction(() => window.experiment.saw_direction() === -1 && window.experiment.active());
+    await page.keyboard.up("KeyW");
+    await page.waitForFunction(() => window.experiment.saw_direction() === 0);
+    await page.keyboard.up("Space");
     await page.locator("#reset").click();
     assert.equal(await page.evaluate(() => window.experiment.cut_count()), 0);
     assert.equal(await page.evaluate(() => window.experiment.camera_x()), 0);

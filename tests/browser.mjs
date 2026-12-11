@@ -27,6 +27,7 @@ try{
  const axes=(x,y)=>page.waitForFunction(([x,y])=>window.experiment.movement_x()===x&&window.experiment.movement_y()===y,[x,y]);
  await page.keyboard.down("ArrowUp");await axes(0,-1);
  await page.keyboard.down("KeyD");await axes(1,-1);
+ await page.waitForFunction(()=>Math.abs(Math.hypot(window.experiment.movement_velocity_x(),window.experiment.movement_velocity_y())-320)<.1);
  await page.keyboard.down("ArrowUp");await axes(1,-1); // repeat ignored
  await page.keyboard.down("KeyA");await axes(-1,-1);
  await page.keyboard.up("KeyA");await axes(1,-1); // restore held right
@@ -41,7 +42,7 @@ try{
  await page.keyboard.down("Space");
  await page.waitForFunction(()=>window.experiment.active()&&window.motorGainTargets.includes(.13));
  await page.keyboard.down("KeyD");await axes(1,0);
- await page.waitForFunction(()=>Math.abs(window.experiment.movement_velocity_x()-280)<.1);
+ await page.waitForFunction(()=>Math.abs(window.experiment.movement_velocity_x()-320)<.1);
  await page.keyboard.up("Space");await page.waitForFunction(()=>!window.experiment.active()&&window.motorGainTargets.at(-1)===0);
  await axes(1,0);
  await page.keyboard.up("KeyD");await axes(0,0);

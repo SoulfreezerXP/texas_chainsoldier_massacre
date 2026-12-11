@@ -3,9 +3,11 @@ using U = unsigned;
 extern "C" float sine(float);
 extern "C" float cosine(float);
 constexpr int W=960,H=540,Cell=4,NX=600,NY=400,Max=14000,EnemyCount=3;
-constexpr float WorldWidth=NX*Cell,WorldHeight=NY*Cell,Speed=280,Radius=13;
+constexpr float WorldWidth=NX*Cell,WorldHeight=NY*Cell,Speed=320;
+constexpr float BodyHalfExtent=13*.75f,DrillingHalfExtent=14;
+constexpr float DiagonalScale=.7071067811865475f;
 constexpr float SpawnX=1280,SpawnY=1190;
-// Immediate high starting speed, then a short per-axis acceleration ramp.
+// Immediate high starting speed, then a short acceleration ramp.
 constexpr float StartSpeed=Speed*(8.f/9.f),Acceleration=(Speed-StartSpeed)/.05f;
 constexpr float Pi=3.14159265358979323846f,HalfPi=Pi*.5f,TurnSpeed=HalfPi/.15f;
 constexpr float SawStart=11,SawEnd=65,SawHalfWidth=17,MaxCutAngle=Pi/180;
@@ -19,7 +21,7 @@ static Part parts[Max];static Stain stains[Max];static Instance instances[Max*2]
 static int n,np,ns,ni,removed,dug,direction,facing,lastHorizontalDirection,lastVerticalDirection,botStage,result;
 static bool held,bot,sawEnabled=false;
 static int movementX,movementY;
-static float velocityX,velocityY;
+static float movementSpeed;
 static float px,py,cx,cy,clockTime,load,walkTime,angle,forwardX,forwardY;
 static U rng;
 static float min(float a,float b){return a<b?a:b;}
@@ -29,8 +31,9 @@ static float absValue(float a){return a<0?-a:a;}
 static float rnd(){rng^=rng<<13;rng^=rng>>17;rng^=rng<<5;return float(rng>>8)/16777216.f;}
 static int cell(float x){return x<0?-1:int(x/Cell);}
 static int material(int x,int y){return x<0||y<0||x>=NX||y>=NY?2:terrain[y][x];}
-static bool solid(float x,float y){for(int j=cell(y-Radius);j<=cell(y+Radius-.01f);++j)
-    for(int i=cell(x-Radius);i<=cell(x+Radius-.01f);++i)if(material(i,j))return true;return false;}
+// Only the smaller body footprint collides; neither the sprite nor the saw does.
+static bool solid(float x,float y){for(int j=cell(y-BodyHalfExtent);j<=cell(y+BodyHalfExtent-.01f);++j)
+    for(int i=cell(x-BodyHalfExtent);i<=cell(x+BodyHalfExtent-.01f);++i)if(material(i,j))return true;return false;}
 static bool overlap(float x,float y,float w,float h,float l,float t,float r,float b){
     return x+w>l&&x<r&&y+h>t&&y<b;
 }
@@ -44,6 +47,7 @@ static void rect(float x,float y,float w,float h,U c,float a=1){
 }
 static int axisX(){return movementX;}
 static int axisY(){return movementY;}
+static float directionScale(){return movementX&&movementY?DiagonalScale:1.f;}
 static float signedAngle(float delta){
     while(delta>Pi)delta-=2*Pi;
     while(delta< -Pi)delta+=2*Pi;
@@ -53,25 +57,26 @@ static void rememberDirection(int d){
     if(d==1||d==3)lastHorizontalDirection=d;
     else if(d==2||d==4)lastVerticalDirection=d;
 }
-// Movement components are independent; facing is a separate cardinal target.
+// Input axes are independent; the travel direction is normalized and facing stays separate.
 static void setMovement(int x,int y,int target){
     const int nextX=x<0?-1:x>0?1:0,nextY=y<0?-1:y>0?1:0;
-    if(nextX!=movementX)velocityX=nextX*StartSpeed;
-    if(nextY!=movementY)velocityY=nextY*StartSpeed;
+    // Keep speed when steering through a shared direction, restart only from
+    // rest or a direction change with no continuing component.
+    if(!nextX&&!nextY)movementSpeed=0;
+    else if(!((nextX&&nextX==movementX)||(nextY&&nextY==movementY)))movementSpeed=StartSpeed;
     movementX=nextX;movementY=nextY;
     direction=target>=1&&target<=4?target:0;
     if(movementX)rememberDirection(movementX>0?1:3);
     if(movementY)rememberDirection(movementY>0?2:4);
     if(direction){facing=direction;rememberDirection(direction);}
 }
-// Integrate only the active axis; reaching the speed cap inside a step is exact.
-static float axisDisplacement(int input,float& velocity,float dt){
-    if(!input){velocity=0;return 0;}
-    const float speed=absValue(velocity);
+// Integrate scalar travel distance before projecting onto the unit direction.
+static float travelDistance(float dt){
+    const float speed=movementSpeed;
     const float ramp=min(dt,max(0,(Speed-speed)/Acceleration));
     const float endSpeed=min(Speed,speed+Acceleration*ramp);
-    velocity=input*endSpeed;
-    return input*((speed+endSpeed)*.5f*ramp+endSpeed*(dt-ramp));
+    movementSpeed=endSpeed;
+    return (speed+endSpeed)*.5f*ramp+endSpeed*(dt-ramp);
 }
 static int turnReference(){
     return facing%2?lastVerticalDirection:lastHorizontalDirection;
@@ -166,7 +171,7 @@ static void cut(){
 extern "C" {
 void reset(){
     n=np=ns=ni=removed=dug=direction=botStage=result=0;facing=4;held=bot=false;
-    lastHorizontalDirection=0;lastVerticalDirection=4;movementX=movementY=0;velocityX=velocityY=0;
+    lastHorizontalDirection=0;lastVerticalDirection=4;movementX=movementY=0;movementSpeed=0;
     px=SpawnX;py=SpawnY;clockTime=load=walkTime=0;rng=872341u;
     angle=3*HalfPi;forwardX=0;forwardY=-1;
     for(int y=0;y<NY;++y)for(int x=0;x<NX;++x)terrain[y][x]=0;
@@ -195,8 +200,8 @@ void move_axes(int x,int y,int target){if(!bot)setMovement(x,y,target);}
 void move(int d){move_axes(d==1?1:d==3?-1:0,d==2?1:d==4?-1:0,d);}
 int movement_x(){return movementX;}
 int movement_y(){return movementY;}
-float movement_velocity_x(){return velocityX;}
-float movement_velocity_y(){return velocityY;}
+float movement_velocity_x(){return axisX()*movementSpeed*directionScale();}
+float movement_velocity_y(){return axisY()*movementSpeed*directionScale();}
 // Keep the previous cutting experiment available for regression tests.
 void set_saw_enabled(int enabled){if(!bot){sawEnabled=enabled!=0;held=false;}}
 int saw_enabled(){return sawEnabled;}
@@ -226,12 +231,12 @@ void step(float dt){
         rotate(h,active());
         if(movementX||movementY){
             // Motor state does not change the movement response.
-            const float dx=axisDisplacement(axisX(),velocityX,h);
-            const float dy=axisDisplacement(axisY(),velocityY,h);
+            const float distance=travelDistance(h)*directionScale();
+            const float dx=axisX()*distance,dy=axisY()*distance;
             // Retain the original straight drilling clearance in the saw experiment.
             if(active()&&!(movementX&&movementY)&&forwardX*axisX()+forwardY*axisY()>.999f)
-                cutTerrain(min(px,px+dx)-Radius-1,min(py,py+dy)-Radius-1,
-                           max(px,px+dx)+Radius+1,max(py,py+dy)+Radius+1);
+                cutTerrain(min(px,px+dx)-DrillingHalfExtent,min(py,py+dy)-DrillingHalfExtent,
+                           max(px,px+dx)+DrillingHalfExtent,max(py,py+dy)+DrillingHalfExtent);
             // Resolve each axis independently so a wall does not stop tangential travel.
             const float oldX=px,oldY=py;
             if(dx&&!solid(px+dx,py))px+=dx;

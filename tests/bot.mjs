@@ -3,11 +3,20 @@ import assert from "node:assert/strict";
 const {instance}=await WebAssembly.instantiate(await readFile(process.argv[2]),{env:{sine:Math.sin,cosine:Math.cos}});
 const game=instance.exports;
 function advance(seconds,dt=1/120){for(let i=0;i<Math.round(seconds/dt);++i)game.step(dt);}
-const maxSpeed=280,startSpeed=maxSpeed*8/9;
+const maxSpeed=320,startSpeed=maxSpeed*8/9,diagonal=Math.SQRT1_2,bodyHalfExtent=9.75;
 const rampDistance=t=>t<=.05?startSpeed*t+(maxSpeed-startSpeed)*t*t/.1:maxSpeed*t-(maxSpeed-startSpeed)*.025;
 const near=(actual,expected,label,tolerance=.1)=>assert.ok(Math.abs(actual-expected)<tolerance,label+": "+actual+" != "+expected);
-game.reset();
-assert.equal(game.saw_enabled(),0);
+function advanceExact(seconds){
+ const dt=1/120;
+ while(seconds>dt){game.step(dt);seconds-=dt;}
+ if(seconds>0)game.step(seconds);
+}
+function advanceDistance(distance){
+ const a=(maxSpeed-startSpeed)/.05;
+ advanceExact(distance<=rampDistance(.05)?2*distance/(startSpeed+Math.sqrt(startSpeed*startSpeed+2*a*distance)):(distance+(maxSpeed-startSpeed)*.025)/maxSpeed);
+}
+function travel(d,distance){game.move(d);advanceDistance(distance);game.move(0);}
+game.reset();assert.equal(game.saw_enabled(),0);
 const initialX=game.player_x(),initialY=game.player_y();
 game.move_axes(0,-1,4);
 near(game.movement_velocity_y(),-startSpeed,"Immediate north starting velocity");
@@ -16,57 +25,54 @@ advance(.025);near(game.movement_velocity_y(),-maxSpeed,"Speed cap at 50 ms");
 advance(.1);near(game.player_y(),initialY-rampDistance(.15),"Integrated north distance");
 const northY=game.player_y();
 game.move_axes(-1,-1,3);
-near(game.movement_velocity_y(),-maxSpeed,"Adding west preserves north velocity");
+near(game.movement_velocity_y(),-maxSpeed*diagonal,"Normalized north component");
+near(Math.hypot(game.movement_velocity_x(),game.movement_velocity_y()),maxSpeed,"No speed dip when adding west");
 advance(.15);
-near(game.player_y(),northY-42,"North speed must not decrease");
-near(game.player_x(),initialX-rampDistance(.15),"West acceleration");
+near(game.player_y(),northY-48*diagonal,"North diagonal distance");
+near(game.player_x(),initialX-48*diagonal,"West diagonal distance");
 game.move_axes(1,-1,1);
-near(game.movement_velocity_x(),startSpeed,"Immediate reversal");
-near(game.movement_velocity_y(),-maxSpeed,"Reversal preserves other axis");
-advance(.15);
-near(game.player_y(),northY-84,"North speed survives reversal");
+near(Math.hypot(game.movement_velocity_x(),game.movement_velocity_y()),maxSpeed,"No speed dip on diagonal reversal");
+advance(.15);near(game.player_y(),northY-96*diagonal,"North component survives reversal");
 near(game.player_x(),initialX,"Symmetric reversal");
 game.move_axes(0,-1,4);assert.equal(game.movement_velocity_x(),0);
+near(game.movement_velocity_y(),-maxSpeed,"Removing west restores full cardinal speed");
 const releaseX=game.player_x();advance(.1);assert.equal(game.player_x(),releaseX);
 game.move_axes(0,0,0);const stopX=game.player_x(),stopY=game.player_y();advance(.3);
 assert.equal(game.player_x(),stopX);assert.equal(game.player_y(),stopY);
 assert.equal(game.movement_velocity_x(),0);assert.equal(game.movement_velocity_y(),0);
-for(const [x,y,face,addX,addY,addFace] of [[0,1,2,-1,1,3],[1,0,1,1,-1,4],[-1,0,3,-1,1,2]]){
- game.reset();game.move_axes(x,y,face);advance(.15);
- const beforeX=game.player_x(),beforeY=game.player_y();
- game.move_axes(addX,addY,addFace);advance(.15);
- if(x)near(game.player_x(),beforeX+x*42,"Horizontal speed must not decrease");
- if(y)near(game.player_y(),beforeY+y*42,"Vertical speed must not decrease");
+game.move_axes(1,0,1);advance(.15);game.move_axes(-1,0,3);
+near(game.movement_velocity_x(),-startSpeed,"Immediate cardinal reversal");
+for(const [x,y,face] of [[1,0,1],[-1,0,3],[0,1,2],[0,-1,4],[1,1,1],[-1,1,3],[1,-1,4],[-1,-1,4]]){
+ for(const dt of [1/120,1/60,1/30]){
+  game.reset();game.move_axes(x,y,face);
+  near(Math.hypot(game.movement_velocity_x(),game.movement_velocity_y()),startSpeed,"Equal initial speed in eight directions");
+  advance(.2,dt);
+  near(Math.hypot(game.player_x()-initialX,game.player_y()-initialY),rampDistance(.2),"Equal travel distance in eight directions");
+  near(Math.hypot(game.movement_velocity_x(),game.movement_velocity_y()),maxSpeed,"Equal maximum speed");
+ }
 }
-// Repeated unchanged input must not restart the acceleration ramp.
 game.reset();game.move_axes(1,0,1);
 for(let i=0;i<12;++i){game.move_axes(1,0,1);game.step(1/120);}
 near(game.movement_velocity_x(),maxSpeed,"Repeated input preserves ramp");
 near(game.player_x(),initialX+rampDistance(.1),"Repeated input distance");
-// Identical ramp distance at multiple step sizes.
-for(const dt of [1/120,1/60,1/30]){
- game.reset();game.move_axes(1,-1,1);advance(.2,dt);
- near(game.player_x(),initialX+rampDistance(.2),"Step-independent x");
- near(game.player_y(),initialY-rampDistance(.2),"Step-independent y");
-}
-game.reset();game.move(3);advance(.65);game.move(4);game.press(1);advance(1);
+game.reset();travel(3,180);game.move(4);game.press(1);advance(1);
 assert.equal(game.active(),0);assert.equal(game.terrain_cut_count(),0);
-assert.ok(game.player_y()>=1053&&game.player_y()<1058);
+assert.ok(game.player_y()>=1040+bodyHalfExtent-.01&&game.player_y()<1053.5,"Smaller body still blocked by intact wall");
 const blockedX=game.player_x(),blockedY=game.player_y();
 game.move_axes(-1,-1,3);advance(.15);
-assert.ok(game.player_x()<blockedX-40,"Slide along wall");
+assert.ok(game.player_x()<blockedX-30,"Slide along wall");
 assert.ok(Math.abs(game.player_y()-blockedY)<3,"Wall still blocks north");
-console.log("PASS independent acceleration, immediate stop/reversal, full component speed, wall sliding and disabled saw");
+console.log("PASS normalized eight-direction speed, acceleration, rollover, stop and wall sliding");
 // Saw visibility and motor activation must not alter free-space movement.
 for(const enabled of [0,1]){
  game.set_saw_enabled(enabled);game.reset();game.press(1);game.move_axes(1,1,1);
- near(game.movement_velocity_x(),startSpeed,"Saw-independent start x");
- near(game.movement_velocity_y(),startSpeed,"Saw-independent start y");
- advance(.05);near(game.movement_velocity_x(),maxSpeed,"Saw-independent cap");
- near(game.player_x(),initialX+rampDistance(.05),"Saw-independent distance x");
- near(game.player_y(),initialY+rampDistance(.05),"Saw-independent distance y");
- game.move_axes(-1,1,3);near(game.movement_velocity_x(),-startSpeed,"Saw-independent reversal");
- near(game.movement_velocity_y(),maxSpeed,"Saw-independent orthogonal velocity");
+ near(game.movement_velocity_x(),startSpeed*diagonal,"Saw-independent start x");
+ near(game.movement_velocity_y(),startSpeed*diagonal,"Saw-independent start y");
+ advance(.05);near(game.movement_velocity_x(),maxSpeed*diagonal,"Saw-independent cap");
+ near(game.player_x(),initialX+rampDistance(.05)*diagonal,"Saw-independent distance x");
+ near(game.player_y(),initialY+rampDistance(.05)*diagonal,"Saw-independent distance y");
+ game.move_axes(-1,1,3);near(game.movement_velocity_x(),-maxSpeed*diagonal,"Saw-independent reversal");
+ near(game.movement_velocity_y(),maxSpeed*diagonal,"Saw-independent orthogonal velocity");
  game.move_axes(0,0,0);game.press(0);assert.equal(game.movement_velocity_x(),0);assert.equal(game.active(),0);
 }
 // Preserve the earlier saw tests, now using the same movement physics.
@@ -76,11 +82,11 @@ game.move(4);advance(1);assert.ok(game.player_y()<y-270);assert.equal(game.facin
 assert.ok(Math.abs(game.camera_y()-(game.player_y()-270))<.01);
 assert.equal(game.terrain_cut_count(),0);assert.equal(game.cut_count(),0);
 game.move(0);const stopped=game.player_y();advance(.2);assert.equal(game.player_y(),stopped);
-game.reset();game.move(3);advance(.65);game.move(4);advance(1);
-assert.ok(game.player_y()>=1053&&game.player_y()<1058,"Wall blocks entrance without saw");
+game.reset();travel(3,180);game.move(4);advance(1);
+assert.ok(game.player_y()>=1040+bodyHalfExtent-.01&&game.player_y()<1053.5,"Wall blocks entrance without saw");
 game.press(1);advance(.7);assert.ok(game.player_y()<900);assert.ok(game.terrain_cut_count()>0);
 game.reset();game.move(4);advance(1);game.move(1);game.press(1);advance(2);
-assert.ok(game.player_x()<=1544-13+.1,"Steel wall must stop movement");
+assert.ok(game.player_x()<=1544-bodyHalfExtent+.1,"Steel wall must stop movement");
 assert.equal(game.terrain_at(386,225),2);
 game.reset();assert.equal(game.terrain_cut_count(),0);assert.equal(game.terrain_at(275,258),1);
 console.log("PASS free movement, camera, door, wall collision, wall cutting, steel and reset");
@@ -121,7 +127,7 @@ for(const reference of [1,2,3,4]){
 game.reset();assert.equal(game.turn_reference(),0);
 console.log("PASS remembered forward and return swings, early reversal and reference changes on all axes");
 // Swing across the north-facing wall without moving the character or holding Up.
-game.reset();game.move(3);advance(.4);game.move(4);advance(.39);game.move(0);
+game.reset();travel(3,111.22);travel(4,108.42);
 faceAndStop(3);advance(.15);
 const swingX=game.player_x(),swingY=game.player_y();
 const wallX=Math.floor(swingX/4),wallY=Math.floor((swingY-48)/4);
@@ -131,8 +137,8 @@ assert.equal(game.terrain_at(wallX,wallY),0,"Forward sweep cuts through north wa
 assert.equal(game.player_x(),swingX);assert.equal(game.player_y(),swingY);
 game.press(0);
 // Stop the body outside the south wall; swing the saw without translating.
-game.reset();game.move(3);advance(.4);game.move(4);advance(.39);
-game.move(1);advance(.025);game.move(0);advance(.2);
+game.reset();travel(3,111.22);travel(4,108.42);
+travel(1,6.42);advance(.2);
 game.move(4);game.move(0);advance(.075);
 const sx=game.player_x(),sy=game.player_y();
 const hitX=Math.floor((sx+40)/4),hitY=Math.floor((sy-44)/4);
@@ -145,6 +151,27 @@ assert.equal(game.terrain_at(missX,missY),1,"AABB corner must survive");
 assert.equal(game.player_x(),sx);assert.equal(game.player_y(),sy);
 game.press(0);const cut=game.terrain_cut_count();advance(.2);assert.equal(game.terrain_cut_count(),cut);
 console.log("PASS shortest turn, immediate movement, real diagonal cutting and OBB corner rejection");
+// Cut a narrow straight slit, then enter with a deliberate 10-unit offset
+// and the motor off. The old 26-unit box would not fit at this offset.
+game.reset();travel(3,112);travel(4,110);advance(.3);
+game.press(1);advance(.05);game.press(0);
+assert.ok(game.terrain_cut_count()>0,"North slit cut");
+assert.equal(game.terrain_at(287,257),0,"North slit left edge");
+assert.equal(game.terrain_at(297,257),1,"North slit adjacent wall remains");
+const northCut=game.terrain_cut_count();
+travel(1,10);game.move(4);advance(.25);
+assert.ok(game.player_y()<1024-bodyHalfExtent,"Offset body passes north slit");
+assert.equal(game.terrain_cut_count(),northCut,"Motor off: no extra widening");
+game.reset();travel(3,320);travel(4,270);game.move(1);game.move(0);advance(.3);
+game.press(1);advance(.05);game.press(0);
+assert.ok(game.terrain_cut_count()>0,"East slit cut");
+assert.equal(game.terrain_at(252,225),0,"East slit upper edge");
+assert.equal(game.terrain_at(252,235),1,"East slit adjacent wall remains");
+const eastCut=game.terrain_cut_count();
+travel(2,10);game.move(1);advance(.25);
+assert.ok(game.player_x()>1016+bodyHalfExtent,"Offset body passes east slit");
+assert.equal(game.terrain_cut_count(),eastCut,"Motor off: no extra widening");
+console.log("PASS forgiving straight slits on both axes with motor off");
 for(const dt of [1/120,1/60,1/30,.035]){
  game.start_bot();let steps=0;while(game.running_bot()&&steps++<20000)game.step(dt);
  assert.equal(game.bot_result(),1);assert.equal(game.cut_count(),game.count());

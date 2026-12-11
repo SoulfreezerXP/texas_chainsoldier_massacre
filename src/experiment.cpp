@@ -14,7 +14,7 @@ struct Instance{float x,y,w,h,r,g,b,a,texture,fx,fy;};
 static unsigned char terrain[NY][NX],sprite[22*30*4];
 static Pixel pixels[EnemyCount*168];
 static Part parts[Max];static Stain stains[Max];static Instance instances[Max*2];
-static int n,np,ns,ni,removed,dug,direction,facing,botStage,result;
+static int n,np,ns,ni,removed,dug,direction,facing,turnReference,botStage,result;
 static bool held,bot;
 static float px,py,cx,cy,clockTime,load,walkTime,angle,forwardX,forwardY;
 static U rng;
@@ -40,12 +40,26 @@ static void rect(float x,float y,float w,float h,U c,float a=1){
 }
 static int axisX(){return facing==1?1:facing==3?-1:0;}
 static int axisY(){return facing==2?1:facing==4?-1:0;}
-// Input direction is immediate; the body and saw share one continuously updated angle.
-static void rotate(float dt){
-    const float target=(facing-1)*HalfPi;
-    float delta=target-angle;
+static float signedAngle(float delta){
     while(delta>Pi)delta-=2*Pi;
     while(delta< -Pi)delta+=2*Pi;
+    return delta;
+}
+// A held perpendicular direction defines the forward semicircle for side-to-side swings.
+// Movement still follows the newest held direction, independently of the turn path.
+static void rotate(float dt){
+    const float target=(facing-1)*HalfPi;
+    float delta=signedAngle(target-angle);
+    if(turnReference){
+        const float reference=(turnReference-1)*HalfPi;
+        const float relativeTarget=signedAngle(target-reference);
+        const float relativeCurrent=signedAngle(angle-reference);
+        constexpr float tolerance=.0001f;
+        if(absValue(absValue(relativeTarget)-HalfPi)<tolerance
+            &&absValue(relativeCurrent)<=HalfPi+tolerance){
+            delta=relativeTarget-relativeCurrent;
+        }
+    }
     angle+=clamp(delta,-TurnSpeed*dt,TurnSpeed*dt);
     if(angle>=2*Pi)angle-=2*Pi;
     if(angle<0)angle+=2*Pi;
@@ -110,7 +124,7 @@ static void cut(){
 }
 extern "C" {
 void reset(){
-    n=np=ns=ni=removed=dug=direction=botStage=result=0;facing=4;held=bot=false;
+    n=np=ns=ni=removed=dug=direction=turnReference=botStage=result=0;facing=4;held=bot=false;
     px=SpawnX;py=SpawnY;clockTime=load=walkTime=0;rng=872341u;
     angle=3*HalfPi;forwardX=0;forwardY=-1;
     for(int y=0;y<NY;++y)for(int x=0;x<NX;++x)terrain[y][x]=0;
@@ -136,6 +150,8 @@ void reset(){
     camera();
 }
 void move(int d){if(!bot){direction=d>=1&&d<=4?d:0;if(direction)facing=direction;}}
+void set_turn_reference(int d){if(!bot)turnReference=d>=1&&d<=4?d:0;}
+int turn_reference(){return turnReference;}
 void press(int p){if(!bot)held=p!=0;}
 void start_bot(){reset();bot=true;}
 int active(){return held||bot;}int running_bot(){return bot;}int count(){return n;}

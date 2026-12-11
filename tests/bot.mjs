@@ -23,6 +23,27 @@ assert.ok(Math.abs(game.saw_angle()-7*Math.PI/4)<.002,"Intermediate 315-degree a
 advance(.05);assert.ok(Math.min(Math.abs(game.saw_angle()),Math.abs(game.saw_angle()-2*Math.PI))<.002);
 game.move(4);advance(.05);assert.ok(Math.abs(game.saw_angle()-7*Math.PI/4)<.002);
 advance(.05);assert.ok(Math.abs(game.saw_angle()-3*Math.PI/2)<.002);
+// A held reference selects the forward semicircle in either swing direction.
+const angleFor=d=>(d-1)*Math.PI/2;
+function nearAngle(d,label){
+ const delta=game.saw_angle()-angleFor(d);
+ assert.ok(Math.abs(Math.atan2(Math.sin(delta),Math.cos(delta)))<.003,label);
+}
+for(const reference of [1,2,3,4]){
+ const left=(reference+2)%4+1,right=reference%4+1;
+ game.reset();game.move(reference);advance(.25);nearAngle(reference,"Reference facing");
+ game.set_turn_reference(reference);game.move(left);advance(.1);nearAngle(left,"Left endpoint");
+ game.move(right);advance(.1);nearAngle(reference,"Left to right through reference");
+ advance(.1);nearAngle(right,"Right endpoint");
+ game.move(left);advance(.1);nearAngle(reference,"Right to left through reference");
+ advance(.1);nearAngle(left,"Left endpoint again");
+ // Reverse before completing the quarter-turn.
+ game.move(reference);advance(.1);game.move(left);advance(.05);
+ game.move(right);advance(.05);nearAngle(reference,"Partial swing reverses through reference");
+ game.set_turn_reference(0);assert.equal(game.turn_reference(),0);
+}
+game.reset();assert.equal(game.turn_reference(),0);
+console.log("PASS anchored swings for all four directions and early reversal");
 // Stop the body outside the south wall; swing the saw without translating.
 game.reset();game.move(3);advance(.4);game.move(4);advance(.39);
 game.move(1);advance(.025);game.move(0);advance(.2);

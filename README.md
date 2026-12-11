@@ -2,7 +2,7 @@
 
 Separate experimental branch. The existing side-scrolling demo is preserved on test/side-scrolling and main.
 
-Arrow keys or WASD move in four directions. The saw and character turn continuously toward the most recently pressed held direction (90 degrees in 100 ms). Movement responds immediately. The same angle drives rendering and oriented saw collision, including intermediate angles. Space activates the motor. Touch buttons and fullscreen are available. Walk into the open south entrance, explore the rooms, or cut through wooden walls and furniture. Steel remains solid. Three stationary robotic targets exercise the existing pixel destruction mechanic.
+Arrow keys or WASD move in four directions. The saw and character turn continuously toward the most recently pressed held direction (90 degrees in 100 ms). Movement responds immediately. Hold a forward direction and alternate the perpendicular directions to swing the saw through the forward semicircle instead of behind the character. Without a perpendicular reference, rotation follows the shortest path. The same angle drives rendering and oriented saw collision, including intermediate angles. Space activates the motor. Touch buttons and fullscreen are available. Walk into the open south entrance, explore the rooms, or cut through wooden walls and furniture. Steel remains solid. Three stationary robotic targets exercise the existing pixel destruction mechanic.
 
 No boost, enemy AI, progression or final art is included. Movement speed and the house layout are provisional.
 

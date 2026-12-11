@@ -15,9 +15,11 @@ try{
  assert.match(await page.locator("#backend").textContent(),/WebAssembly \/ WebGL 2/);
  await page.locator("#sound").click();
  await page.keyboard.down("ArrowUp");await page.waitForFunction(()=>window.experiment.player_y()<1000);
- await page.keyboard.down("KeyD");await page.waitForFunction(()=>window.experiment.move_direction()===1);
+ await page.keyboard.down("KeyD");await page.waitForFunction(()=>window.experiment.move_direction()===1&&window.experiment.turn_reference()===4);
  await page.keyboard.down("ArrowUp");assert.equal(await page.evaluate(()=>window.experiment.move_direction()),1);
- await page.keyboard.up("KeyD");await page.waitForFunction(()=>window.experiment.move_direction()===4);
+ await page.keyboard.down("KeyA");await page.waitForFunction(()=>window.experiment.move_direction()===3&&window.experiment.turn_reference()===4);
+ await page.keyboard.up("KeyA");await page.waitForFunction(()=>window.experiment.move_direction()===1&&window.experiment.turn_reference()===4);
+ await page.keyboard.up("KeyD");await page.waitForFunction(()=>window.experiment.move_direction()===4&&window.experiment.turn_reference()===0);
  await page.keyboard.up("ArrowUp");await page.waitForFunction(()=>window.experiment.move_direction()===0);
  await page.locator("#reset").click();await page.keyboard.down("ArrowUp");await page.keyboard.down("Space");
  await page.waitForFunction(()=>window.experiment.cut_count()>0);

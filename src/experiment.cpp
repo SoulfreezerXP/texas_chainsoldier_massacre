@@ -5,20 +5,23 @@ extern "C" float cosine(float);
 constexpr int W=960,H=540,Cell=4,NX=600,NY=400,Max=14000,EnemyCount=3;
 constexpr float WorldWidth=NX*Cell,WorldHeight=NY*Cell,Speed=280,Radius=13;
 constexpr float SpawnX=1280,SpawnY=1190;
+constexpr float Pi=3.14159265358979323846f,HalfPi=Pi*.5f,TurnSpeed=HalfPi/.1f;
+constexpr float SawStart=11,SawEnd=65,SawHalfWidth=17;
 struct Pixel{float x,y;U color;bool alive;};
 struct Part{float x,y,vx,vy,life,size;U color;bool oil;};
 struct Stain{float x,y,size;U color;};
-struct Instance{float x,y,w,h,r,g,b,a,texture;};
+struct Instance{float x,y,w,h,r,g,b,a,texture,fx,fy;};
 static unsigned char terrain[NY][NX],sprite[22*30*4];
 static Pixel pixels[EnemyCount*168];
 static Part parts[Max];static Stain stains[Max];static Instance instances[Max*2];
 static int n,np,ns,ni,removed,dug,direction,facing,botStage,result;
 static bool held,bot;
-static float px,py,cx,cy,clockTime,load,walkTime;
+static float px,py,cx,cy,clockTime,load,walkTime,angle,forwardX,forwardY;
 static U rng;
 static float min(float a,float b){return a<b?a:b;}
 static float max(float a,float b){return a>b?a:b;}
 static float clamp(float a,float l,float r){return min(max(a,l),r);}
+static float absValue(float a){return a<0?-a:a;}
 static float rnd(){rng^=rng<<13;rng^=rng>>17;rng^=rng<<5;return float(rng>>8)/16777216.f;}
 static int cell(float x){return x<0?-1:int(x/Cell);}
 static int material(int x,int y){return x<0||y<0||x>=NX||y>=NY?2:terrain[y][x];}
@@ -33,21 +36,32 @@ static void fill(int x,int y,int w,int h,unsigned char m){
 static void camera(){cx=clamp(px-W*.5f,0,WorldWidth-W);cy=clamp(py-H*.5f,0,WorldHeight-H);}
 static void rect(float x,float y,float w,float h,U c,float a=1){
     x-=cx;y-=cy;if(ni>=Max*2||x+w<0||x>W||y+h<0||y>H)return;
-    instances[ni++]={x,y,w,h,float(c>>16&255)/255,float(c>>8&255)/255,float(c&255)/255,a,0};
+    instances[ni++]={x,y,w,h,float(c>>16&255)/255,float(c>>8&255)/255,float(c&255)/255,a,0,1,0};
 }
 static int axisX(){return facing==1?1:facing==3?-1:0;}
 static int axisY(){return facing==2?1:facing==4?-1:0;}
-// Local forward/right coordinates, rotated by exactly 90-degree increments.
+// Input direction is immediate; the body and saw share one continuously updated angle.
+static void rotate(float dt){
+    const float target=(facing-1)*HalfPi;
+    float delta=target-angle;
+    while(delta>Pi)delta-=2*Pi;
+    while(delta< -Pi)delta+=2*Pi;
+    angle+=clamp(delta,-TurnSpeed*dt,TurnSpeed*dt);
+    if(angle>=2*Pi)angle-=2*Pi;
+    if(angle<0)angle+=2*Pi;
+    forwardX=cosine(angle);forwardY=sine(angle);
+}
+// Store the oriented rectangle's origin and orthonormal basis for the renderer.
 static void localRect(float x,float y,float w,float h,U color,float alpha=1){
-    int fx=axisX(),fy=axisY(),rx=-fy,ry=fx;
-    float x0=px+fx*x+rx*y,y0=py+fy*x+ry*y;
-    float x1=px+fx*(x+w)+rx*(y+h),y1=py+fy*(x+w)+ry*(y+h);
-    rect(min(x0,x1),min(y0,y1),max(x0,x1)-min(x0,x1),max(y0,y1)-min(y0,y1),color,alpha);
+    if(ni>=Max*2)return;
+    const float fx=forwardX,fy=forwardY;
+    instances[ni++]={px+fx*x-fy*y-cx,py+fy*x+fx*y-cy,w,h,
+        float(color>>16&255)/255,float(color>>8&255)/255,float(color&255)/255,alpha,0,fx,fy};
 }
 static void emit(float x,float y,U c,float size,bool oil){
     if(np>=Max)return;
     float a=rnd()*6.2831853f,speed=40+rnd()*170;
-    parts[np++]={x,y,cosine(a)*speed+axisX()*50,sine(a)*speed+axisY()*50,.35f+rnd()*.8f,size,c,oil};
+    parts[np++]={x,y,cosine(a)*speed+forwardX*50,sine(a)*speed+forwardY*50,.35f+rnd()*.8f,size,c,oil};
 }
 static void cutTerrain(float l,float t,float r,float b){
     for(int j=max(0,cell(t));j<=min(NY-1,cell(b));++j)
@@ -58,12 +72,37 @@ static void cutTerrain(float l,float t,float r,float b){
             emit(i*Cell+2,j*Cell+2,m==1?0xb18a61:0x9a7049,2+rnd()*3,false);
         }
 }
+// Exact separating-axis test between the oriented saw footprint and a square cell/pixel.
+struct SawBox{
+    float x,y,fx,fy,extentX,extentY;
+    bool intersects(float left,float top,float size)const{
+        constexpr float halfLength=(SawEnd-SawStart)*.5f;
+        const float h=size*.5f,dx=left+h-x,dy=top+h-y;
+        const float projection=h*(absValue(fx)+absValue(fy));
+        return absValue(dx)<extentX+h&&absValue(dy)<extentY+h
+            &&absValue(dx*fx+dy*fy)<halfLength+projection
+            &&absValue(-dx*fy+dy*fx)<SawHalfWidth+projection;
+    }
+};
+static SawBox sawBox(){
+    constexpr float middle=(SawStart+SawEnd)*.5f,halfLength=(SawEnd-SawStart)*.5f;
+    const float fx=forwardX,fy=forwardY;
+    return {px+fx*middle,py+fy*middle,fx,fy,
+        absValue(fx)*halfLength+absValue(fy)*SawHalfWidth,
+        absValue(fy)*halfLength+absValue(fx)*SawHalfWidth};
+}
 static void cut(){
-    float fx=axisX(),fy=axisY(),a=px+fx*11,b=py+fy*11,z=px+fx*65,q=py+fy*65;
-    float l=min(a,z)-(fy?17:0),r=max(a,z)+(fy?17:0),t=min(b,q)-(fx?17:0),bottom=max(b,q)+(fx?17:0);
-    cutTerrain(l,t,r,bottom);
+    const auto box=sawBox();
+    // Broad phase only: never destroy the corners of the enclosing AABB.
+    for(int j=max(0,cell(box.y-box.extentY));j<=min(NY-1,cell(box.y+box.extentY));++j)
+        for(int i=max(0,cell(box.x-box.extentX));i<=min(NX-1,cell(box.x+box.extentX));++i){
+            unsigned char material=terrain[j][i];
+            if((material!=1&&material!=3)||!box.intersects(i*Cell,j*Cell,Cell))continue;
+            terrain[j][i]=0;++dug;load=1;
+            emit(i*Cell+2,j*Cell+2,material==1?0xb18a61:0x9a7049,2+rnd()*3,false);
+        }
     for(int i=0;i<n;++i){auto& p=pixels[i];
-        if(!p.alive||!overlap(p.x,p.y,2,2,l,t,r,bottom))continue;
+        if(!p.alive||!box.intersects(p.x,p.y,2))continue;
         p.alive=false;++removed;load=1;emit(p.x,p.y,p.color,2,false);
         constexpr U colors[]={0x641d17,0x9e2f20,0xd24928,0xee7250};
         for(int k=0;k<12;++k)emit(p.x,p.y,colors[k%4],1+rnd()*2,true);
@@ -73,6 +112,7 @@ extern "C" {
 void reset(){
     n=np=ns=ni=removed=dug=direction=botStage=result=0;facing=4;held=bot=false;
     px=SpawnX;py=SpawnY;clockTime=load=walkTime=0;rng=872341u;
+    angle=3*HalfPi;forwardX=0;forwardY=-1;
     for(int y=0;y<NY;++y)for(int x=0;x<NX;++x)terrain[y][x]=0;
     for(int i=0;i<22*30*4;++i)sprite[i]=0;
     // Open-roof test house, three rooms, south entrance, solid east wall.
@@ -101,6 +141,7 @@ void start_bot(){reset();bot=true;}
 int active(){return held||bot;}int running_bot(){return bot;}int count(){return n;}
 int cut_count(){return removed;}int terrain_cut_count(){return dug;}int bot_result(){return result;}
 int move_direction(){return direction;}int facing_direction(){return facing;}
+float saw_angle(){return angle;}
 int terrain_at(int x,int y){return material(x,y);}
 float player_x(){return px;}float player_y(){return py;}float camera_x(){return cx;}float camera_y(){return cy;}
 float motor_load(){return load;}float time_value(){return clockTime;}int particle_count(){return np;}
@@ -118,10 +159,12 @@ void step(float dt){
         }
         if(direction)facing=direction;
         if(active())cut();
+        rotate(h);
+        if(active())cut();
         if(direction){
             float dx=axisX()*Speed*h,dy=axisY()*Speed*h;
             // Keep the passage wide enough for the body, even at grid boundaries.
-            if(active())cutTerrain(min(px,px+dx)-Radius-1,min(py,py+dy)-Radius-1,
+            if(active()&&forwardX*axisX()+forwardY*axisY()>.999f)cutTerrain(min(px,px+dx)-Radius-1,min(py,py+dy)-Radius-1,
                                    max(px,px+dx)+Radius+1,max(py,py+dy)+Radius+1);
             if(!solid(px+dx,py+dy)){px+=dx;py+=dy;walkTime+=h;}
         }

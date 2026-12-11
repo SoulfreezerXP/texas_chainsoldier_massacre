@@ -31,7 +31,21 @@ try {
     await page.waitForFunction(x => window.experiment.player_x() > x + 410, initialX);
     assert.ok(await page.evaluate(() => window.experiment.camera_x() > 0));
     assert.equal(await page.evaluate(() => window.experiment.cut_count()), 0);
+    await page.keyboard.down("KeyA");
+    await page.waitForFunction(() => window.experiment.move_direction() === -1);
+    // New key wins; repeated keydown cannot steal priority.
+    await page.keyboard.down("ArrowRight");
+    assert.equal(await page.evaluate(() => window.experiment.move_direction()), -1);
+    await page.keyboard.up("KeyA");
+    await page.waitForFunction(() => window.experiment.move_direction() === 1);
     await page.keyboard.up("ArrowRight");
+    await page.waitForFunction(() => window.experiment.move_direction() === 0);
+    await page.keyboard.down("KeyA");
+    await page.keyboard.down("KeyD");
+    await page.waitForFunction(() => window.experiment.move_direction() === 1);
+    await page.keyboard.up("KeyD");
+    await page.waitForFunction(() => window.experiment.move_direction() === -1);
+    await page.keyboard.up("KeyA");
     await page.locator("#reset").click();
     await page.keyboard.down("ArrowRight");
     await page.keyboard.down("Space");
@@ -40,8 +54,11 @@ try {
     await page.keyboard.up("ArrowRight");
     const box = await page.locator("#game").boundingBox();
     assert.ok(box);
+    const jumpX=await page.evaluate(() => window.experiment.player_x());
+    await page.keyboard.down("KeyD");
     await page.keyboard.press("KeyW");
-    await page.waitForFunction(() => window.experiment.player_y() < 400);
+    await page.waitForFunction(x => window.experiment.player_y() < 400 && window.experiment.player_x()>x+50,jumpX);
+    await page.keyboard.up("KeyD");
     await page.locator("#reset").click();
     assert.equal(await page.evaluate(() => window.experiment.cut_count()), 0);
     assert.equal(await page.evaluate(() => window.experiment.camera_x()), 0);
@@ -74,7 +91,7 @@ try {
     const renderError = await page.evaluate(() => document.querySelector("#game").getContext("webgl2").getError());
     assert.equal(renderError, 0, "WebGL error");
     assert.deepEqual(errors, [], "Browser errors");
-    console.log("PASS: WebAssembly, WebGL 2, keyboard, multi-touch, jumping, scrolling, reset, bot");
+    console.log("PASS: WebAssembly, WebGL 2, keyboard rollover, multi-touch, diagonal jumping, scrolling, reset, bot");
 } finally {
     await browser?.close();
     await new Promise(resolve => server.close(resolve));

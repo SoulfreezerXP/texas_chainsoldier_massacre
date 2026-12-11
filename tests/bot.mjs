@@ -13,7 +13,22 @@ game.drill(1);game.press(1);advance(2);assert.ok(game.terrain_cut_count()>100);a
 assert.equal(game.terrain_at(224,90),2,"Steel boundary must survive");
 advance(3);assert.ok(game.player_y()<=166*8+.1,"Steel floor must stop drilling");
 game.reset();assert.equal(game.terrain_cut_count(),0);assert.equal(game.terrain_at(140,78),1);
-console.log("PASS movement, jump, scrolling, drilling, steel and reset");
+// Jump while moving: both axes advance in the same simulation interval.
+game.reset();game.move(1);game.jump();advance(.4);
+assert.ok(game.player_x()>x+150);assert.ok(game.player_y()<y-300);
+// Drill down, then reverse vertically and move through the dirt wall.
+game.reset();game.move(1);advance(2.5);game.move(0);
+game.drill(1);game.press(1);advance(.45);
+const tunnelX=game.player_x(),tunnelY=game.player_y();
+assert.ok(tunnelY>y+100);
+game.move(1);game.jump();advance(.25);
+assert.ok(game.player_x()>tunnelX+90,"Horizontal travel through dirt");
+assert.ok(game.player_y()<tunnelY-150,"Drill jump must clear tunnel ceiling");
+game.reset();game.move(1);advance(2.5);game.move(0);game.drill(1);game.press(1);advance(2);
+game.move(1);advance(3);
+assert.ok(game.player_x()<=224*8-12+.1,"Steel wall must block movement");
+assert.equal(game.terrain_at(224,90),2);
+console.log("PASS movement, diagonal jump, drilling, tunnel clearance, steel and reset");
 for(const dt of [1/120,1/60,1/30,.035]){
  game.start_bot();let steps=0;while(game.running_bot()&&steps++<20000)game.step(dt);
  assert.equal(game.bot_result(),1);assert.equal(game.count(),1176);assert.equal(game.cut_count(),game.count());

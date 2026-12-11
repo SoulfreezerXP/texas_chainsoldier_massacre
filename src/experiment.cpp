@@ -14,7 +14,8 @@ static unsigned char terrain[NY][NX],sprite[22*30*4];
 static Pixel pixels[Enemies*660];
 static Part parts[Max]; static Stain stains[Max]; static Instance instances[Max*2];
 static int n,np,ns,ni,removed,dug,direction,facing,botRow,result;
-static bool held,bot,down,grounded,jumpQueued;
+static bool held,bot,down,grounded;
+static float jumpBuffer;
 static float px,py,vy,cx,cy,aimOffset,clockTime,load,walkTime;
 static U rng;
 static float min(float a,float b){return a<b?a:b;}
@@ -44,14 +45,17 @@ static void blade(float& l,float& t,float& r,float& b){
     if(down){l=px-17;r=px+17;t=py-28;b=py+49;}
     else{float a=px+facing*12,z=px+facing*68;l=min(a,z);r=max(a,z);t=py+aimOffset-10;b=py+aimOffset+10;}
 }
-static void cut(){
-    float l,t,r,b;blade(l,t,r,b);
+static void cutTerrain(float l,float t,float r,float b){
     for(int j=max(0,cell(t));j<=min(NY-1,cell(b));++j)
         for(int i=max(0,cell(l));i<=min(NX-1,cell(r));++i){
             if(terrain[j][i]!=1||!overlaps(i*Cell,j*Cell,Cell,Cell,l,t,r,b))continue;
             terrain[j][i]=0;++dug;load=1;
             for(int k=0;k<3;++k)emit(i*Cell+4,j*Cell+4,k%2?0x9b6946:0x694a37,2+rnd()*4,false);
         }
+}
+static void cut(){
+    float l,t,r,b;blade(l,t,r,b);
+    cutTerrain(l,t,r,b);
     for(int i=0;i<n;++i){
         auto& p=pixels[i];if(!p.alive||!overlaps(p.x,p.y,S,S,l,t,r,b))continue;
         p.alive=false;++removed;load=1;emit(p.x,p.y,p.color,S,false);
@@ -61,7 +65,7 @@ static void cut(){
 }
 extern "C" {
 void reset(){
-    n=np=ns=removed=dug=direction=botRow=result=0;facing=1;held=bot=down=jumpQueued=false;grounded=true;
+    n=np=ns=removed=dug=direction=botRow=result=0;facing=1;held=bot=down=false;grounded=true;jumpBuffer=0;
     px=100;py=Ground;vy=cx=0;cy=Ground-H*.73f;aimOffset=-30;clockTime=load=walkTime=0;rng=872341u;
     for(int y=0;y<NY;++y)for(int x=0;x<NX;++x){
         const bool dirt=x>=128&&x<320&&y>=Ground/Cell&&y<166&&x!=224;
@@ -86,7 +90,8 @@ void reset(){
 void move(int d){if(!bot)direction=d<0?-1:d>0?1:0;}
 void aim(float y){if(!bot){down=y>py-cy+8;aimOffset=clamp(y+cy-py,-52,-10);}}
 void drill(int p){if(!bot){down=p!=0;if(!down)aimOffset=-30;}}
-void jump(){if(!bot)jumpQueued=true;}
+void jump(){if(!bot)jumpBuffer=.12f;}
+void cancel_jump(){jumpBuffer=0;}
 void press(int p){if(!bot)held=p!=0;}
 void start_bot(){reset();bot=true;}
 int active(){return held||bot;} int running_bot(){return bot;} int count(){return n;}
@@ -94,6 +99,7 @@ int cut_count(){return removed;} int terrain_cut_count(){return dug;} int bot_re
 float motor_load(){return load;} float time_value(){return clockTime;} int particle_count(){return np;}
 float player_x(){return px;} float player_y(){return py;} float camera_x(){return cx;} float camera_y(){return cy;}
 float saw_y(){return py+aimOffset-cy;} int facing_direction(){return facing;} int on_ground(){return grounded;}
+int move_direction(){return direction;}
 int terrain_at(int x,int y){return material(x,y);}
 const void* sprite_data(){return sprite;} const void* instance_data(){return instances;}
 void step(float dt){
@@ -111,12 +117,29 @@ void step(float dt){
             }
         }
         if(direction)facing=direction;
-        if(jumpQueued&&grounded){vy=-JumpSpeed;grounded=false;}jumpQueued=false;
+        // A drill jump can push off nearby earth while descending a tunnel.
+        bool drillSupport=false;
+        if(jumpBuffer>0&&active()&&down){
+            for(int j=max(0,cell(py-Height));j<=min(NY-1,cell(py+56));++j)
+                for(int i=max(0,cell(px-30));i<=min(NX-1,cell(px+30));++i)
+                    if(terrain[j][i]==1)drillSupport=true;
+        }
+        if(jumpBuffer>0&&(grounded||(drillSupport&&vy>=0))){
+            vy=-JumpSpeed;grounded=false;jumpBuffer=0;
+        }else jumpBuffer=max(0,jumpBuffer-h);
         if(active())cut();
         float dx=direction*Speed*h;
+        // Remove dirt from the swept body path, but never remove steel.
+        // Horizontal cutting does not remove the floor under a standing player.
+        if(active()&&dx!=0)
+            cutTerrain(min(px,px+dx)-HalfWidth-2,py-Height-2,
+                       max(px,px+dx)+HalfWidth+2,py-.05f);
         if(!solid(px+dx-HalfWidth,py-Height,2*HalfWidth,Height)){px+=dx;walkTime+=h*absValue(float(direction));}
         vy=min(vy+Gravity*h,900);
         float dy=vy*h;
+        if(active()&&(dy<0||down))
+            cutTerrain(px-HalfWidth-2,min(py,py+dy)-Height-2,
+                       px+HalfWidth+2,max(py,py+dy)+(down?2:0));
         grounded=false;
         if(!solid(px-HalfWidth,py+dy-Height,2*HalfWidth,Height))py+=dy;
         else{

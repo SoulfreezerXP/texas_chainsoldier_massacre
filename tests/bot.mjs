@@ -3,28 +3,52 @@ import assert from "node:assert/strict";
 const {instance}=await WebAssembly.instantiate(await readFile(process.argv[2]),{env:{sine:Math.sin,cosine:Math.cos}});
 const game=instance.exports;
 function advance(seconds,dt=1/120){for(let i=0;i<Math.round(seconds/dt);++i)game.step(dt);}
+const maxSpeed=280,startSpeed=maxSpeed*8/9;
+const rampDistance=t=>t<=.05?startSpeed*t+(maxSpeed-startSpeed)*t*t/.1:maxSpeed*t-(maxSpeed-startSpeed)*.025;
+const near=(actual,expected,label,tolerance=.1)=>assert.ok(Math.abs(actual-expected)<tolerance,label+": "+actual+" != "+expected);
 game.reset();
 assert.equal(game.saw_enabled(),0);
 const initialX=game.player_x(),initialY=game.player_y();
-game.move_axes(0,-1,4);advance(.15);
+game.move_axes(0,-1,4);
+near(game.movement_velocity_y(),-startSpeed,"Immediate north starting velocity");
+advance(.025);near(game.movement_velocity_y(),-(startSpeed+maxSpeed)/2,"Halfway ramp");
+advance(.025);near(game.movement_velocity_y(),-maxSpeed,"Speed cap at 50 ms");
+advance(.1);near(game.player_y(),initialY-rampDistance(.15),"Integrated north distance");
 const northY=game.player_y();
-game.move_axes(-1,-1,3);advance(.15);
-assert.ok(Math.abs(game.player_y()-(northY-42))<.1,"North speed must not decrease");
-assert.ok(Math.abs(game.player_x()-(initialX-42))<.1);
-game.move_axes(1,-1,1);advance(.15);
-assert.ok(Math.abs(game.player_y()-(northY-84))<.1,"North speed survives reversal");
-assert.ok(Math.abs(game.player_x()-initialX)<.1);
+game.move_axes(-1,-1,3);
+near(game.movement_velocity_y(),-maxSpeed,"Adding west preserves north velocity");
+advance(.15);
+near(game.player_y(),northY-42,"North speed must not decrease");
+near(game.player_x(),initialX-rampDistance(.15),"West acceleration");
+game.move_axes(1,-1,1);
+near(game.movement_velocity_x(),startSpeed,"Immediate reversal");
+near(game.movement_velocity_y(),-maxSpeed,"Reversal preserves other axis");
+advance(.15);
+near(game.player_y(),northY-84,"North speed survives reversal");
+near(game.player_x(),initialX,"Symmetric reversal");
+game.move_axes(0,-1,4);assert.equal(game.movement_velocity_x(),0);
+const releaseX=game.player_x();advance(.1);assert.equal(game.player_x(),releaseX);
 game.move_axes(0,0,0);const stopX=game.player_x(),stopY=game.player_y();advance(.3);
 assert.equal(game.player_x(),stopX);assert.equal(game.player_y(),stopY);
-game.reset();game.move_axes(0,1,2);advance(.2);
-const southY=game.player_y();game.move_axes(-1,1,3);advance(.15);
-assert.ok(Math.abs(game.player_y()-(southY+42))<.1,"South speed must not decrease");
-game.reset();game.move_axes(1,0,1);advance(.2);
-const eastX=game.player_x();game.move_axes(1,-1,4);advance(.15);
-assert.ok(Math.abs(game.player_x()-(eastX+42))<.1,"East speed must not decrease");
-game.reset();game.move_axes(-1,0,3);advance(.2);
-const westX=game.player_x();game.move_axes(-1,1,2);advance(.15);
-assert.ok(Math.abs(game.player_x()-(westX-42))<.1,"West speed must not decrease");
+assert.equal(game.movement_velocity_x(),0);assert.equal(game.movement_velocity_y(),0);
+for(const [x,y,face,addX,addY,addFace] of [[0,1,2,-1,1,3],[1,0,1,1,-1,4],[-1,0,3,-1,1,2]]){
+ game.reset();game.move_axes(x,y,face);advance(.15);
+ const beforeX=game.player_x(),beforeY=game.player_y();
+ game.move_axes(addX,addY,addFace);advance(.15);
+ if(x)near(game.player_x(),beforeX+x*42,"Horizontal speed must not decrease");
+ if(y)near(game.player_y(),beforeY+y*42,"Vertical speed must not decrease");
+}
+// Repeated unchanged input must not restart the acceleration ramp.
+game.reset();game.move_axes(1,0,1);
+for(let i=0;i<12;++i){game.move_axes(1,0,1);game.step(1/120);}
+near(game.movement_velocity_x(),maxSpeed,"Repeated input preserves ramp");
+near(game.player_x(),initialX+rampDistance(.1),"Repeated input distance");
+// Identical ramp distance at multiple step sizes.
+for(const dt of [1/120,1/60,1/30]){
+ game.reset();game.move_axes(1,-1,1);advance(.2,dt);
+ near(game.player_x(),initialX+rampDistance(.2),"Step-independent x");
+ near(game.player_y(),initialY-rampDistance(.2),"Step-independent y");
+}
 game.reset();game.move(3);advance(.65);game.move(4);game.press(1);advance(1);
 assert.equal(game.active(),0);assert.equal(game.terrain_cut_count(),0);
 assert.ok(game.player_y()>=1053&&game.player_y()<1058);
@@ -32,7 +56,7 @@ const blockedX=game.player_x(),blockedY=game.player_y();
 game.move_axes(-1,-1,3);advance(.15);
 assert.ok(game.player_x()<blockedX-40,"Slide along wall");
 assert.ok(Math.abs(game.player_y()-blockedY)<3,"Wall still blocks north");
-console.log("PASS independent movement axes, full component speed, wall sliding and disabled saw");
+console.log("PASS independent acceleration, immediate stop/reversal, full component speed, wall sliding and disabled saw");
 // Preserve the earlier saw tests, using explicit opt-in.
 game.set_saw_enabled(1);
 game.reset();const x=game.player_x(),y=game.player_y();

@@ -5,6 +5,8 @@ extern "C" float cosine(float);
 constexpr int W=960,H=540,Cell=4,NX=600,NY=400,Max=14000,EnemyCount=3;
 constexpr float WorldWidth=NX*Cell,WorldHeight=NY*Cell,Speed=280,Radius=13;
 constexpr float SpawnX=1280,SpawnY=1190;
+// Immediate high starting speed, then a short per-axis acceleration ramp.
+constexpr float StartSpeed=Speed*(8.f/9.f),Acceleration=(Speed-StartSpeed)/.05f;
 constexpr float Pi=3.14159265358979323846f,HalfPi=Pi*.5f,TurnSpeed=HalfPi/.15f;
 constexpr float SawStart=11,SawEnd=65,SawHalfWidth=17,MaxCutAngle=Pi/180;
 struct Pixel{float x,y;U color;bool alive;};
@@ -17,6 +19,7 @@ static Part parts[Max];static Stain stains[Max];static Instance instances[Max*2]
 static int n,np,ns,ni,removed,dug,direction,facing,lastHorizontalDirection,lastVerticalDirection,botStage,result;
 static bool held,bot,sawEnabled=false;
 static int movementX,movementY;
+static float velocityX,velocityY;
 static float px,py,cx,cy,clockTime,load,walkTime,angle,forwardX,forwardY;
 static U rng;
 static float min(float a,float b){return a<b?a:b;}
@@ -52,12 +55,23 @@ static void rememberDirection(int d){
 }
 // Movement components are independent; facing is a separate cardinal target.
 static void setMovement(int x,int y,int target){
-    movementX=x<0?-1:x>0?1:0;
-    movementY=y<0?-1:y>0?1:0;
+    const int nextX=x<0?-1:x>0?1:0,nextY=y<0?-1:y>0?1:0;
+    if(nextX!=movementX)velocityX=nextX*StartSpeed;
+    if(nextY!=movementY)velocityY=nextY*StartSpeed;
+    movementX=nextX;movementY=nextY;
     direction=target>=1&&target<=4?target:0;
     if(movementX)rememberDirection(movementX>0?1:3);
     if(movementY)rememberDirection(movementY>0?2:4);
     if(direction){facing=direction;rememberDirection(direction);}
+}
+// Integrate only the active axis; reaching the speed cap inside a step is exact.
+static float axisDisplacement(int input,float& velocity,float dt){
+    if(!input){velocity=0;return 0;}
+    const float speed=absValue(velocity);
+    const float ramp=min(dt,max(0,(Speed-speed)/Acceleration));
+    const float endSpeed=min(Speed,speed+Acceleration*ramp);
+    velocity=input*endSpeed;
+    return input*((speed+endSpeed)*.5f*ramp+endSpeed*(dt-ramp));
 }
 static int turnReference(){
     return facing%2?lastVerticalDirection:lastHorizontalDirection;
@@ -152,7 +166,7 @@ static void cut(){
 extern "C" {
 void reset(){
     n=np=ns=ni=removed=dug=direction=botStage=result=0;facing=4;held=bot=false;
-    lastHorizontalDirection=0;lastVerticalDirection=4;movementX=movementY=0;
+    lastHorizontalDirection=0;lastVerticalDirection=4;movementX=movementY=0;velocityX=velocityY=0;
     px=SpawnX;py=SpawnY;clockTime=load=walkTime=0;rng=872341u;
     angle=3*HalfPi;forwardX=0;forwardY=-1;
     for(int y=0;y<NY;++y)for(int x=0;x<NX;++x)terrain[y][x]=0;
@@ -181,6 +195,8 @@ void move_axes(int x,int y,int target){if(!bot)setMovement(x,y,target);}
 void move(int d){move_axes(d==1?1:d==3?-1:0,d==2?1:d==4?-1:0,d);}
 int movement_x(){return movementX;}
 int movement_y(){return movementY;}
+float movement_velocity_x(){return sawEnabled?axisX()*Speed:velocityX;}
+float movement_velocity_y(){return sawEnabled?axisY()*Speed:velocityY;}
 // Keep the previous cutting experiment available for regression tests.
 void set_saw_enabled(int enabled){if(!bot){sawEnabled=enabled!=0;held=false;}}
 int saw_enabled(){return sawEnabled;}
@@ -209,7 +225,9 @@ void step(float dt){
         if(active())cut();
         rotate(h,active());
         if(movementX||movementY){
-            const float dx=axisX()*Speed*h,dy=axisY()*Speed*h;
+            // Keep the earlier saw regression experiment at its original fixed speed.
+            const float dx=sawEnabled?axisX()*Speed*h:axisDisplacement(axisX(),velocityX,h);
+            const float dy=sawEnabled?axisY()*Speed*h:axisDisplacement(axisY(),velocityY,h);
             // Retain the original straight drilling clearance in the saw experiment.
             if(active()&&!(movementX&&movementY)&&forwardX*axisX()+forwardY*axisY()>.999f)
                 cutTerrain(min(px,px+dx)-Radius-1,min(py,py+dy)-Radius-1,

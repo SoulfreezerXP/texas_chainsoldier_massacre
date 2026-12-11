@@ -68,15 +68,20 @@ botButton.onclick=()=>{clearInput();initAudio();e.start_bot();uploadSprite();};
 document.querySelector('#fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else{await document.querySelector('main').requestFullscreen();if(matchMedia('(pointer:coarse)').matches){try{await screen.orientation?.lock?.('landscape');}catch{}}}}catch{document.querySelector('#fullscreen').textContent='Fullscreen unavailable';}};
 function resize(){const r=c.getBoundingClientRect(),dpr=window.devicePixelRatio||1;const w=Math.max(1,Math.round(r.width*dpr)),h=Math.max(1,Math.round(r.height*dpr));if(c.width!==w||c.height!==h){c.width=w;c.height=h;}}
 let accumulator=0;
+let fpsStart=null,fpsFrames=0,fpsLabel='--';
 function frame(t){
     const dt=last?Math.min(.1,(t-last)/1000):0;last=t;
+    // Measure rendered animation frames in real wall-clock time, not clamped simulation time.
+    if(fpsStart===null){fpsStart=t;fpsFrames=0;}
+    else if(t-fpsStart>=500){fpsLabel=String(Math.round((++fpsFrames)*1000/(t-fpsStart)));fpsStart=t;fpsFrames=0;}
+    else ++fpsFrames;
     applyCommands();accumulator+=dt;
     while(accumulator>=1/120){
         e.step(1/120);accumulator-=1/120;
     }
     updateAudio();resize();draw(e.render());
     botButton.disabled=!!e.running_bot();
-    const label=e.cut_count()+'/'+e.count()+' pixels · '+e.particle_count()+' particles · '+e.terrain_cut_count()+' wall/furniture cells'+(mode==='WebGL 2'?' · 1 draw call':'')+(e.bot_result()===1?' · Bot test passed':e.bot_result()===-1?' · Bot test failed':'');
+    const label=fpsLabel+' FPS · '+e.cut_count()+'/'+e.count()+' pixels · '+e.particle_count()+' particles · '+e.terrain_cut_count()+' wall/furniture cells'+(mode==='WebGL 2'?' · 1 draw call':'')+(e.bot_result()===1?' · Bot test passed':e.bot_result()===-1?' · Bot test failed':'');
     if(label!==previous){status.textContent=label;previous=label;}
     requestAnimationFrame(frame);
 }

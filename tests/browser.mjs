@@ -13,6 +13,7 @@ try{
  const url="http://127.0.0.1:"+server.address().port;
  await page.goto(url);await page.waitForFunction(()=>window.experiment);
  assert.match(await page.locator("#backend").textContent(),/WebAssembly \/ WebGL 2/);
+ await page.waitForFunction(()=>/\b[1-9]\d* FPS\b/.test(document.querySelector("#status").textContent));
  await page.locator("#sound").click();
  await page.keyboard.down("ArrowUp");await page.waitForFunction(()=>window.experiment.player_y()<1000);
  await page.keyboard.down("KeyD");await page.waitForFunction(()=>window.experiment.move_direction()===1&&window.experiment.turn_reference()===4);

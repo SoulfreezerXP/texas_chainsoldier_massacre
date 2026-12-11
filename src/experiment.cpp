@@ -5,7 +5,7 @@ extern "C" float cosine(float);
 constexpr int W=960,H=540,Cell=4,NX=600,NY=400,Max=14000,EnemyCount=3;
 constexpr float WorldWidth=NX*Cell,WorldHeight=NY*Cell,Speed=280,Radius=13;
 constexpr float SpawnX=1280,SpawnY=1190;
-constexpr float Pi=3.14159265358979323846f,HalfPi=Pi*.5f,TurnSpeed=HalfPi/.1f;
+constexpr float Pi=3.14159265358979323846f,HalfPi=Pi*.5f,TurnSpeed=HalfPi/.15f;
 constexpr float SawStart=11,SawEnd=65,SawHalfWidth=17,MaxCutAngle=Pi/180;
 struct Pixel{float x,y;U color;bool alive;};
 struct Part{float x,y,vx,vy,life,size;U color;bool oil;};

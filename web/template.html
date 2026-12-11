@@ -27,13 +27,9 @@ soundButton.onclick=()=>{soundEnabled=!soundEnabled;soundButton.textContent=soun
 const heldKeys=new Map(),commands=[];
 const keyDirections={ArrowRight:1,KeyD:1,ArrowDown:2,KeyS:2,ArrowLeft:3,KeyA:3,ArrowUp:4,KeyW:4,Space:0};
 function syncInput(){
-    let direction=0,motor=false,reference=0;
+    let direction=0,motor=false;
     for(const value of heldKeys.values()){if(value===0)motor=true;else direction=value;}
-    // The newest still-held perpendicular direction anchors the swing.
-    for(const value of heldKeys.values()){
-        if(value!==0&&direction!==0&&Math.abs(value-direction)%2===1)reference=value;
-    }
-    e.set_turn_reference(reference);e.move(direction);e.press(Number(motor));
+    e.move(direction);e.press(Number(motor));
 }
 function enqueue(key,value,pressed){commands.push({key,value,pressed});}
 function applyCommands(){

@@ -23,27 +23,45 @@ assert.ok(Math.abs(game.saw_angle()-7*Math.PI/4)<.002,"Intermediate 315-degree a
 advance(.05);assert.ok(Math.min(Math.abs(game.saw_angle()),Math.abs(game.saw_angle()-2*Math.PI))<.002);
 game.move(4);advance(.05);assert.ok(Math.abs(game.saw_angle()-7*Math.PI/4)<.002);
 advance(.05);assert.ok(Math.abs(game.saw_angle()-3*Math.PI/2)<.002);
-// A held reference selects the forward semicircle in either swing direction.
+// The last perpendicular movement anchors both directions without a held key.
 const angleFor=d=>(d-1)*Math.PI/2;
 function nearAngle(d,label){
  const delta=game.saw_angle()-angleFor(d);
  assert.ok(Math.abs(Math.atan2(Math.sin(delta),Math.cos(delta)))<.003,label);
 }
+function faceAndStop(d){game.move(d);game.move(0);}
 for(const reference of [1,2,3,4]){
  const left=(reference+2)%4+1,right=reference%4+1;
- game.reset();game.move(reference);advance(.25);nearAngle(reference,"Reference facing");
- game.set_turn_reference(reference);game.move(left);advance(.1);nearAngle(left,"Left endpoint");
- game.move(right);advance(.1);nearAngle(reference,"Left to right through reference");
+ game.reset();game.move(reference);advance(.25);game.move(0);nearAngle(reference,"Reference facing");
+ faceAndStop(left);advance(.1);nearAngle(left,"Left endpoint");
+ assert.equal(game.turn_reference(),reference);
+ faceAndStop(right);advance(.1);nearAngle(reference,"Left to right through remembered reference");
  advance(.1);nearAngle(right,"Right endpoint");
- game.move(left);advance(.1);nearAngle(reference,"Right to left through reference");
+ faceAndStop(left);advance(.1);nearAngle(reference,"Right to left through remembered reference");
  advance(.1);nearAngle(left,"Left endpoint again");
- // Reverse before completing the quarter-turn.
- game.move(reference);advance(.1);game.move(left);advance(.05);
- game.move(right);advance(.05);nearAngle(reference,"Partial swing reverses through reference");
- game.set_turn_reference(0);assert.equal(game.turn_reference(),0);
+ // Reverse before completing the quarter-turn, with no key held.
+ faceAndStop(reference);advance(.1);faceAndStop(left);advance(.05);
+ faceAndStop(right);advance(.05);nearAngle(reference,"Partial swing reverses through reference");
+ advance(.1);nearAngle(right,"Right endpoint after reversal");
+ assert.equal(game.turn_reference(),reference);
+ // A new perpendicular movement reverses the preferred semicircle.
+ const opposite=(reference+1)%4+1;
+ game.move(opposite);advance(.25);game.move(0);
+ faceAndStop(left);advance(.1);nearAngle(left,"New reference left endpoint");
+ faceAndStop(right);advance(.1);nearAngle(opposite,"Latest perpendicular movement replaces old reference");
 }
 game.reset();assert.equal(game.turn_reference(),0);
-console.log("PASS anchored swings for all four directions and early reversal");
+console.log("PASS remembered forward and return swings, early reversal and reference changes on all axes");
+// Swing across the north-facing wall without moving the character or holding Up.
+game.reset();game.move(3);advance(.4);game.move(4);advance(.39);game.move(0);
+faceAndStop(3);advance(.1);
+const swingX=game.player_x(),swingY=game.player_y();
+const wallX=Math.floor(swingX/4),wallY=Math.floor((swingY-48)/4);
+assert.equal(game.terrain_at(wallX,wallY),1,"Wall in forward arc starts intact");
+game.press(1);faceAndStop(1);advance(.2);
+assert.equal(game.terrain_at(wallX,wallY),0,"Forward sweep cuts through north wall");
+assert.equal(game.player_x(),swingX);assert.equal(game.player_y(),swingY);
+game.press(0);
 // Stop the body outside the south wall; swing the saw without translating.
 game.reset();game.move(3);advance(.4);game.move(4);advance(.39);
 game.move(1);advance(.025);game.move(0);advance(.2);

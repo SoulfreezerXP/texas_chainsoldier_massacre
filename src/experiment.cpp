@@ -6,7 +6,7 @@ constexpr int W=960,H=540,Cell=4,NX=600,NY=400,Max=14000,EnemyCount=3;
 constexpr float WorldWidth=NX*Cell,WorldHeight=NY*Cell,Speed=280,Radius=13;
 constexpr float SpawnX=1280,SpawnY=1190;
 constexpr float Pi=3.14159265358979323846f,HalfPi=Pi*.5f,TurnSpeed=HalfPi/.1f;
-constexpr float SawStart=11,SawEnd=65,SawHalfWidth=17;
+constexpr float SawStart=11,SawEnd=65,SawHalfWidth=17,MaxCutAngle=Pi/180;
 struct Pixel{float x,y;U color;bool alive;};
 struct Part{float x,y,vx,vy,life,size;U color;bool oil;};
 struct Stain{float x,y,size;U color;};
@@ -14,7 +14,7 @@ struct Instance{float x,y,w,h,r,g,b,a,texture,fx,fy;};
 static unsigned char terrain[NY][NX],sprite[22*30*4];
 static Pixel pixels[EnemyCount*168];
 static Part parts[Max];static Stain stains[Max];static Instance instances[Max*2];
-static int n,np,ns,ni,removed,dug,direction,facing,turnReference,botStage,result;
+static int n,np,ns,ni,removed,dug,direction,facing,lastHorizontalDirection,lastVerticalDirection,botStage,result;
 static bool held,bot;
 static float px,py,cx,cy,clockTime,load,walkTime,angle,forwardX,forwardY;
 static U rng;
@@ -45,13 +45,22 @@ static float signedAngle(float delta){
     while(delta< -Pi)delta+=2*Pi;
     return delta;
 }
-// A held perpendicular direction defines the forward semicircle for side-to-side swings.
-// Movement still follows the newest held direction, independently of the turn path.
-static void rotate(float dt){
+static void rememberDirection(int d){
+    if(d==1||d==3)lastHorizontalDirection=d;
+    else if(d==2||d==4)lastVerticalDirection=d;
+}
+static int turnReference(){
+    return facing%2?lastVerticalDirection:lastHorizontalDirection;
+}
+static void cut();
+// Keep the swing on the semicircle of the most recent perpendicular movement.
+// Releasing a movement key does not erase the reference.
+static void rotate(float dt,bool cutting){
     const float target=(facing-1)*HalfPi;
     float delta=signedAngle(target-angle);
-    if(turnReference){
-        const float reference=(turnReference-1)*HalfPi;
+    const int referenceDirection=turnReference();
+    if(referenceDirection){
+        const float reference=(referenceDirection-1)*HalfPi;
         const float relativeTarget=signedAngle(target-reference);
         const float relativeCurrent=signedAngle(angle-reference);
         constexpr float tolerance=.0001f;
@@ -60,10 +69,18 @@ static void rotate(float dt){
             delta=relativeTarget-relativeCurrent;
         }
     }
-    angle+=clamp(delta,-TurnSpeed*dt,TurnSpeed*dt);
-    if(angle>=2*Pi)angle-=2*Pi;
-    if(angle<0)angle+=2*Pi;
-    forwardX=cosine(angle);forwardY=sine(angle);
+    const float turn=clamp(delta,-TurnSpeed*dt,TurnSpeed*dt);
+    if(turn==0)return;
+    const float start=angle;
+    // Sample the swept blade at intervals no greater than one degree.
+    const int steps=cutting?int(absValue(turn)/MaxCutAngle)+1:1;
+    for(int i=1;i<=steps;++i){
+        angle=start+turn*(float(i)/steps);
+        if(angle>=2*Pi)angle-=2*Pi;
+        if(angle<0)angle+=2*Pi;
+        forwardX=cosine(angle);forwardY=sine(angle);
+        if(cutting)cut();
+    }
 }
 // Store the oriented rectangle's origin and orthonormal basis for the renderer.
 static void localRect(float x,float y,float w,float h,U color,float alpha=1){
@@ -124,7 +141,8 @@ static void cut(){
 }
 extern "C" {
 void reset(){
-    n=np=ns=ni=removed=dug=direction=turnReference=botStage=result=0;facing=4;held=bot=false;
+    n=np=ns=ni=removed=dug=direction=botStage=result=0;facing=4;held=bot=false;
+    lastHorizontalDirection=0;lastVerticalDirection=4;
     px=SpawnX;py=SpawnY;clockTime=load=walkTime=0;rng=872341u;
     angle=3*HalfPi;forwardX=0;forwardY=-1;
     for(int y=0;y<NY;++y)for(int x=0;x<NX;++x)terrain[y][x]=0;
@@ -149,9 +167,13 @@ void reset(){
     }
     camera();
 }
-void move(int d){if(!bot){direction=d>=1&&d<=4?d:0;if(direction)facing=direction;}}
-void set_turn_reference(int d){if(!bot)turnReference=d>=1&&d<=4?d:0;}
-int turn_reference(){return turnReference;}
+void move(int d){
+    if(!bot){
+        direction=d>=1&&d<=4?d:0;
+        if(direction){facing=direction;rememberDirection(direction);}
+    }
+}
+int turn_reference(){return turnReference();}
 void press(int p){if(!bot)held=p!=0;}
 void start_bot(){reset();bot=true;}
 int active(){return held||bot;}int running_bot(){return bot;}int count(){return n;}
@@ -173,10 +195,9 @@ void step(float dt){
             if(botStage==2&&py<=500){bot=false;direction=0;result=removed==n&&dug>0?1:-1;}
             if(bot)direction=botStage==1?1:4;
         }
-        if(direction)facing=direction;
+        if(direction){facing=direction;rememberDirection(direction);}
         if(active())cut();
-        rotate(h);
-        if(active())cut();
+        rotate(h,active());
         if(direction){
             float dx=axisX()*Speed*h,dy=axisY()*Speed*h;
             // Keep the passage wide enough for the body, even at grid boundaries.

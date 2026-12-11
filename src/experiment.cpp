@@ -15,7 +15,8 @@ static unsigned char terrain[NY][NX],sprite[22*30*4];
 static Pixel pixels[EnemyCount*168];
 static Part parts[Max];static Stain stains[Max];static Instance instances[Max*2];
 static int n,np,ns,ni,removed,dug,direction,facing,lastHorizontalDirection,lastVerticalDirection,botStage,result;
-static bool held,bot;
+static bool held,bot,sawEnabled=false;
+static int movementX,movementY;
 static float px,py,cx,cy,clockTime,load,walkTime,angle,forwardX,forwardY;
 static U rng;
 static float min(float a,float b){return a<b?a:b;}
@@ -38,8 +39,8 @@ static void rect(float x,float y,float w,float h,U c,float a=1){
     x-=cx;y-=cy;if(ni>=Max*2||x+w<0||x>W||y+h<0||y>H)return;
     instances[ni++]={x,y,w,h,float(c>>16&255)/255,float(c>>8&255)/255,float(c&255)/255,a,0,1,0};
 }
-static int axisX(){return facing==1?1:facing==3?-1:0;}
-static int axisY(){return facing==2?1:facing==4?-1:0;}
+static int axisX(){return movementX;}
+static int axisY(){return movementY;}
 static float signedAngle(float delta){
     while(delta>Pi)delta-=2*Pi;
     while(delta< -Pi)delta+=2*Pi;
@@ -48,6 +49,15 @@ static float signedAngle(float delta){
 static void rememberDirection(int d){
     if(d==1||d==3)lastHorizontalDirection=d;
     else if(d==2||d==4)lastVerticalDirection=d;
+}
+// Movement components are independent; facing is a separate cardinal target.
+static void setMovement(int x,int y,int target){
+    movementX=x<0?-1:x>0?1:0;
+    movementY=y<0?-1:y>0?1:0;
+    direction=target>=1&&target<=4?target:0;
+    if(movementX)rememberDirection(movementX>0?1:3);
+    if(movementY)rememberDirection(movementY>0?2:4);
+    if(direction){facing=direction;rememberDirection(direction);}
 }
 static int turnReference(){
     return facing%2?lastVerticalDirection:lastHorizontalDirection;
@@ -142,7 +152,7 @@ static void cut(){
 extern "C" {
 void reset(){
     n=np=ns=ni=removed=dug=direction=botStage=result=0;facing=4;held=bot=false;
-    lastHorizontalDirection=0;lastVerticalDirection=4;
+    lastHorizontalDirection=0;lastVerticalDirection=4;movementX=movementY=0;
     px=SpawnX;py=SpawnY;clockTime=load=walkTime=0;rng=872341u;
     angle=3*HalfPi;forwardX=0;forwardY=-1;
     for(int y=0;y<NY;++y)for(int x=0;x<NX;++x)terrain[y][x]=0;
@@ -167,16 +177,17 @@ void reset(){
     }
     camera();
 }
-void move(int d){
-    if(!bot){
-        direction=d>=1&&d<=4?d:0;
-        if(direction){facing=direction;rememberDirection(direction);}
-    }
-}
+void move_axes(int x,int y,int target){if(!bot)setMovement(x,y,target);}
+void move(int d){move_axes(d==1?1:d==3?-1:0,d==2?1:d==4?-1:0,d);}
+int movement_x(){return movementX;}
+int movement_y(){return movementY;}
+// Keep the previous cutting experiment available for regression tests.
+void set_saw_enabled(int enabled){if(!bot){sawEnabled=enabled!=0;held=false;}}
+int saw_enabled(){return sawEnabled;}
 int turn_reference(){return turnReference();}
 void press(int p){if(!bot)held=p!=0;}
-void start_bot(){reset();bot=true;}
-int active(){return held||bot;}int running_bot(){return bot;}int count(){return n;}
+void start_bot(){if(sawEnabled){reset();bot=true;}}
+int active(){return sawEnabled&&(held||bot);}int running_bot(){return bot;}int count(){return n;}
 int cut_count(){return removed;}int terrain_cut_count(){return dug;}int bot_result(){return result;}
 int move_direction(){return direction;}int facing_direction(){return facing;}
 float saw_angle(){return angle;}
@@ -192,18 +203,22 @@ void step(float dt){
         if(bot){
             if(botStage==0&&py<=700)++botStage;
             if(botStage==1&&px>=1460)++botStage;
-            if(botStage==2&&py<=500){bot=false;direction=0;result=removed==n&&dug>0?1:-1;}
-            if(bot)direction=botStage==1?1:4;
+            if(botStage==2&&py<=500){bot=false;setMovement(0,0,0);result=removed==n&&dug>0?1:-1;}
+            if(bot)setMovement(botStage==1?1:0,botStage==1?0:-1,botStage==1?1:4);
         }
-        if(direction){facing=direction;rememberDirection(direction);}
         if(active())cut();
         rotate(h,active());
-        if(direction){
-            float dx=axisX()*Speed*h,dy=axisY()*Speed*h;
-            // Keep the passage wide enough for the body, even at grid boundaries.
-            if(active()&&forwardX*axisX()+forwardY*axisY()>.999f)cutTerrain(min(px,px+dx)-Radius-1,min(py,py+dy)-Radius-1,
-                                   max(px,px+dx)+Radius+1,max(py,py+dy)+Radius+1);
-            if(!solid(px+dx,py+dy)){px+=dx;py+=dy;walkTime+=h;}
+        if(movementX||movementY){
+            const float dx=axisX()*Speed*h,dy=axisY()*Speed*h;
+            // Retain the original straight drilling clearance in the saw experiment.
+            if(active()&&!(movementX&&movementY)&&forwardX*axisX()+forwardY*axisY()>.999f)
+                cutTerrain(min(px,px+dx)-Radius-1,min(py,py+dy)-Radius-1,
+                           max(px,px+dx)+Radius+1,max(py,py+dy)+Radius+1);
+            // Resolve each axis independently so a wall does not stop tangential travel.
+            const float oldX=px,oldY=py;
+            if(dx&&!solid(px+dx,py))px+=dx;
+            if(dy&&!solid(px,py+dy))py+=dy;
+            if(px!=oldX||py!=oldY)walkTime+=h;
         }
         if(active())cut();
         load=max(0,load-h*4);
@@ -239,14 +254,16 @@ int render(){
     for(int i=0;i<n;++i){auto p=pixels[i];if(p.alive)rect(p.x,p.y,2,2,p.color);}
     // Temporary top-view character, facing follows the most recent movement.
     rect(px-16,py-16,32,32,0x141c19,.45f);
-    float stride=direction?sine(walkTime*24)*5:0;
+    float stride=(movementX||movementY)?sine(walkTime*24)*5:0;
     localRect(-18+stride,-10,13,8,0x303b49);localRect(-18-stride,2,13,8,0x41566c);
     localRect(-9,-12,20,24,0x282b30);
     localRect(-5,-17,16,6,0xc8956e);localRect(-5,11,16,6,0xd6a47b);
     localRect(1,-8,15,16,0xd6a47b);localRect(-1,-8,6,16,0xc3a36a);localRect(12,-8,3,16,0x171b20);
+    if(sawEnabled){
     localRect(11,-12,19,24,0xc68a35);localRect(27,-9,38,18,0x71838f);
     localRect(29,-5,34,10,0xc4d1d6);
     for(int i=0;i<6;++i){float x=28+(i*6+(active()?int(clockTime*85)%6:0))%36;localRect(x,-11,3,3,0x26323b);localRect(x,8,3,3,0x26323b);}
+    }
     for(int i=0;i<np;++i){auto p=parts[i];rect(p.x,p.y,p.size,p.size,p.color,min(1,p.life*3));}
     return ni;
 }

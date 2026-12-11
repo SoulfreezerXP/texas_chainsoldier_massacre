@@ -2,7 +2,7 @@
 
 Separate experimental branch. The existing side-scrolling demo is preserved on test/side-scrolling and main.
 
-Arrow keys or WASD move in four directions. The saw and character turn continuously toward the most recently pressed held direction (90 degrees in 150 ms). Movement responds immediately. The last movement direction on each axis is remembered even after release. Alternating perpendicular directions swings the saw back and forth through that remembered semicircle; no extra direction key is required. The same angle drives rendering and oriented saw collision, sampled at intervals of at most one degree during rotation. The HUD shows the measured animation frame rate in FPS. Space activates the motor. Touch buttons and fullscreen are available. Walk into the open south entrance, explore the rooms, or cut through wooden walls and furniture. Steel remains solid. Three stationary robotic targets exercise the existing pixel destruction mechanic.
+Movement-only experiment: arrows or WASD. Opposing directions are resolved separately per axis, with the most recently pressed key winning and held keys restored on release. Horizontal and vertical components are additive at full speed; diagonal speed is intentionally not normalized. Facing remains cardinal and rotates continuously, independently of translation. Collision resolves each axis separately. The saw is hidden and disabled in the playable preview; the prior cutting implementation remains available to automated regression tests. The HUD shows FPS. Touch controls and fullscreen remain available.
 
 No boost, enemy AI, progression or final art is included. Movement speed and the house layout are provisional.
 

@@ -14,34 +14,41 @@ try{
  await page.goto(url);await page.waitForFunction(()=>window.experiment);
  assert.match(await page.locator("#backend").textContent(),/WebAssembly \/ WebGL 2/);
  await page.waitForFunction(()=>/\b[1-9]\d* FPS\b/.test(document.querySelector("#status").textContent));
- await page.locator("#sound").click();
- await page.keyboard.down("ArrowUp");await page.waitForFunction(()=>window.experiment.player_y()<1000);
- await page.keyboard.down("KeyD");await page.waitForFunction(()=>window.experiment.move_direction()===1&&window.experiment.turn_reference()===4);
- await page.keyboard.down("ArrowUp");assert.equal(await page.evaluate(()=>window.experiment.move_direction()),1);
- await page.keyboard.down("KeyA");await page.waitForFunction(()=>window.experiment.move_direction()===3&&window.experiment.turn_reference()===4);
- await page.keyboard.up("KeyA");await page.waitForFunction(()=>window.experiment.move_direction()===1&&window.experiment.turn_reference()===4);
- await page.keyboard.up("KeyD");await page.waitForFunction(()=>window.experiment.move_direction()===4);
- await page.keyboard.up("ArrowUp");await page.waitForFunction(()=>window.experiment.move_direction()===0);
- // No Up key remains held: the north reference survives opposite key presses.
- await page.keyboard.down("KeyA");await page.waitForFunction(()=>window.experiment.move_direction()===3&&window.experiment.turn_reference()===4);
- await page.keyboard.up("KeyA");await page.waitForFunction(()=>window.experiment.move_direction()===0);
- await page.keyboard.down("KeyD");await page.waitForFunction(()=>window.experiment.move_direction()===1&&window.experiment.turn_reference()===4);
- await page.keyboard.up("KeyD");await page.waitForFunction(()=>window.experiment.move_direction()===0&&window.experiment.turn_reference()===4);
- await page.locator("#reset").click();await page.keyboard.down("ArrowUp");await page.keyboard.down("Space");
- await page.waitForFunction(()=>window.experiment.cut_count()>0);
- await page.keyboard.up("Space");await page.keyboard.up("ArrowUp");
- await page.locator("#reset").click();assert.equal(await page.evaluate(()=>window.experiment.cut_count()),0);
+ assert.equal(await page.evaluate(()=>window.experiment.saw_enabled()),0);
+ assert.equal(await page.locator("#saw").isVisible(),false);
+ const axes=(x,y)=>page.waitForFunction(([x,y])=>window.experiment.movement_x()===x&&window.experiment.movement_y()===y,[x,y]);
+ await page.keyboard.down("ArrowUp");await axes(0,-1);
+ await page.keyboard.down("KeyD");await axes(1,-1);
+ await page.keyboard.down("ArrowUp");await axes(1,-1); // repeat ignored
+ await page.keyboard.down("KeyA");await axes(-1,-1);
+ await page.keyboard.up("KeyA");await axes(1,-1); // restore held right
+ await page.keyboard.down("KeyS");await axes(1,1);
+ await page.keyboard.up("KeyS");await axes(1,-1); // restore held up
+ await page.keyboard.up("KeyD");await axes(0,-1);
+ await page.keyboard.up("ArrowUp");await axes(0,0);
+ await page.keyboard.down("KeyW");await axes(0,-1);
+ await page.keyboard.down("ArrowUp");await axes(0,-1);
+ await page.keyboard.up("KeyW");await axes(0,-1); // alias remains held
+ await page.keyboard.up("ArrowUp");await axes(0,0);
+ await page.keyboard.down("Space");assert.equal(await page.evaluate(()=>window.experiment.active()),0);
+ await page.keyboard.up("Space");
+ await page.locator("#reset").click();assert.equal(await page.evaluate(()=>window.experiment.terrain_cut_count()),0);
  const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
  mobile.on("pageerror",e=>errors.push(e.message));await mobile.goto(url);await mobile.waitForFunction(()=>window.experiment);
- await mobile.locator("#sound").tap();const cdp=await mobile.context().newCDPSession(mobile);
- const a=await mobile.locator("#up").boundingBox(),b=await mobile.locator("#saw").boundingBox();
- const up={x:a.x+a.width/2,y:a.y+a.height/2,id:1},saw={x:b.x+b.width/2,y:b.y+b.height/2,id:2};
- await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[up,saw]});
- await mobile.waitForFunction(()=>window.experiment.cut_count()>0);
- await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});await mobile.close();
- await page.locator("#bot").click();
- const result=await page.evaluate(()=>{const e=window.experiment;for(let i=0;i<20000&&e.running_bot();++i)e.step(1/60);return e.bot_result();});
- assert.equal(result,1);await page.waitForFunction(()=>document.querySelector("#status").textContent.includes("Bot test passed"));
+ const cdp=await mobile.context().newCDPSession(mobile);
+ const a=await mobile.locator("#up").boundingBox(),b=await mobile.locator("#right").boundingBox();
+ const up={x:a.x+a.width/2,y:a.y+a.height/2,id:1},right={x:b.x+b.width/2,y:b.y+b.height/2,id:2};
+ await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[up]});
+ await mobile.waitForFunction(()=>window.experiment.movement_y()===-1);
+ await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[up,right]});
+ await mobile.waitForFunction(()=>window.experiment.movement_y()===-1&&window.experiment.movement_x()===1);
+ await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+ await mobile.waitForFunction(()=>window.experiment.movement_y()===0&&window.experiment.movement_x()===0);
+ await mobile.close();
+ // Existing destruction bot is still available through the regression-test API.
+ const result=await page.evaluate(()=>{const e=window.experiment;e.set_saw_enabled(1);e.start_bot();for(let i=0;i<20000&&e.running_bot();++i)e.step(1/60);return e.bot_result();});
+ assert.equal(result,1);await page.locator("#reset").click();
+ assert.equal(await page.evaluate(()=>window.experiment.saw_enabled()),0);
  assert.equal(await page.evaluate(()=>document.querySelector("#game").getContext("webgl2").getError()),0);
- assert.deepEqual(errors,[]);console.log("PASS top-down WebGL 2, keyboard rollover, multi-touch and bot");
+ assert.deepEqual(errors,[]);console.log("PASS WebGL 2, independent axis rollover, key aliases, multi-touch and preserved saw bot");
 }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}

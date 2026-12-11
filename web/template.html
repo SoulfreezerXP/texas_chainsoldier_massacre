@@ -1,5 +1,5 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Texas Chainsoldier Massacre – Prototype 2</title><style>
-*{box-sizing:border-box}body{margin:0;background:#131820;color:#e5edf5;font:15px system-ui,sans-serif}main{max-width:none;margin:auto;padding:0}canvas{display:block;width:100%;height:auto;background:#18212b;border:0;touch-action:none;aspect-ratio:16/9;image-rendering:pixelated}p{margin:8px 0;color:#aab8c7;font-size:13px}.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}button{background:#283746;color:#eef6ff;border:1px solid #536478;border-radius:8px;padding:10px 14px;font:inherit;cursor:pointer}#status{flex:1;min-width:120px;font-size:13px}.controls{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-top:8px;touch-action:none}.controls button{min-width:72px;min-height:54px;font-size:18px;touch-action:none;user-select:none;-webkit-user-select:none}.controls button:active{background:#526577}.movement{display:flex;gap:8px}#saw{min-width:110px;background:#78462c}#saw:active{background:#b27643}main{display:flex;flex-direction:column;align-items:center;min-height:100dvh}canvas{width:min(100vw,calc((100dvh - 112px)*16/9));height:auto}main:fullscreen{background:#131820;justify-content:center}main:fullscreen canvas{width:min(100vw,calc((100dvh - 112px)*16/9))}.controls,.bar{width:min(100%,960px);padding:0 6px}.controls button{min-width:52px;padding:8px;font-size:14px}.bar{margin-top:4px}p{margin:2px 6px}#help{font-size:12px}@media(pointer:fine){.controls{display:none}canvas,main:fullscreen canvas{width:min(100vw,calc((100dvh - 60px)*16/9))}}@media(max-width:480px){.controls{gap:4px}.movement{gap:4px}#saw{min-width:55px}.bar button{padding:5px 8px}}main:fullscreen{position:relative;width:100vw;height:100dvh;min-height:0;overflow:hidden}main:fullscreen canvas{width:min(100vw,calc(100dvh*16/9));height:auto;max-height:100dvh}main:fullscreen #backend,main:fullscreen #help{display:none}main:fullscreen .bar{position:absolute;top:4px;right:4px;width:auto;z-index:2;background:#131820aa;border-radius:4px}main:fullscreen .controls{position:absolute;bottom:8px;left:0;width:100%;z-index:2}main:fullscreen #status{min-width:0}@media(pointer:coarse){main:fullscreen .bar #status{display:none}}</style><main><canvas id="game" width="960" height="540" aria-label="Texas Chainsoldier Massacre prototype"></canvas><p id="backend">Loading WebAssembly…</p><p id="help">Left/Right: move · Up: jump · Up again in air: aim up · Down: aim down · Space: saw · WASD also supported</p><div class="controls"><div class="movement"><button id="left" aria-label="Move left">◀ LEFT</button><button id="right" aria-label="Move right">RIGHT ▶</button></div><button id="jump">JUMP</button><button id="drill">DRILL</button><button id="saw">SAW</button></div><div class="bar"><button id="fullscreen">Fullscreen</button><button id="reset">Reset</button><button id="bot">Bot test</button><button id="sound" aria-pressed="true">Sound: on</button><span id="status"></span></div></main><script>const WASM_BASE64="__WASM__";
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Texas Chainsoldier Massacre – Top-down test</title><style>
+*{box-sizing:border-box}body{margin:0;background:#131820;color:#e5edf5;font:15px system-ui,sans-serif}main{max-width:none;margin:auto;padding:0}canvas{display:block;width:100%;height:auto;background:#18212b;border:0;touch-action:none;aspect-ratio:16/9;image-rendering:pixelated}p{margin:8px 0;color:#aab8c7;font-size:13px}.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}button{background:#283746;color:#eef6ff;border:1px solid #536478;border-radius:8px;padding:10px 14px;font:inherit;cursor:pointer}#status{flex:1;min-width:120px;font-size:13px}.controls{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-top:8px;touch-action:none}.controls button{min-width:72px;min-height:54px;font-size:18px;touch-action:none;user-select:none;-webkit-user-select:none}.controls button:active{background:#526577}.movement{display:flex;gap:8px}#saw{min-width:110px;background:#78462c}#saw:active{background:#b27643}main{display:flex;flex-direction:column;align-items:center;min-height:100dvh}canvas{width:min(100vw,calc((100dvh - 112px)*16/9));height:auto}main:fullscreen{background:#131820;justify-content:center}main:fullscreen canvas{width:min(100vw,calc((100dvh - 112px)*16/9))}.controls,.bar{width:min(100%,960px);padding:0 6px}.controls button{min-width:52px;padding:8px;font-size:14px}.bar{margin-top:4px}p{margin:2px 6px}#help{font-size:12px}@media(pointer:fine){.controls{display:none}canvas,main:fullscreen canvas{width:min(100vw,calc((100dvh - 60px)*16/9))}}@media(max-width:480px){.controls{gap:4px}.movement{gap:4px}#saw{min-width:55px}.bar button{padding:5px 8px}}main:fullscreen{position:relative;width:100vw;height:100dvh;min-height:0;overflow:hidden}main:fullscreen canvas{width:min(100vw,calc(100dvh*16/9));height:auto;max-height:100dvh}main:fullscreen #backend,main:fullscreen #help{display:none}main:fullscreen .bar{position:absolute;top:4px;right:4px;width:auto;z-index:2;background:#131820aa;border-radius:4px}main:fullscreen .controls{position:absolute;bottom:8px;left:0;width:100%;z-index:2}main:fullscreen #status{min-width:0}@media(pointer:coarse){main:fullscreen .bar #status{display:none}}@media(max-width:480px){.controls button{min-width:42px;padding:6px}.movement{gap:3px}#saw{min-width:60px}}</style><main><canvas id="game" width="960" height="540" aria-label="Texas Chainsoldier Massacre prototype"></canvas><p id="backend">Loading WebAssembly…</p><p id="help">Arrow keys / WASD: move · Space: saw</p><div class="controls"><div class="movement"><button id="up" aria-label="Move up">↑</button><button id="left" aria-label="Move left">←</button><button id="down" aria-label="Move down">↓</button><button id="right" aria-label="Move right">→</button></div><button id="saw">SAW</button></div><div class="bar"><button id="fullscreen">Fullscreen</button><button id="reset">Reset</button><button id="bot">Bot test</button><button id="sound" aria-pressed="true">Sound: on</button><span id="status"></span></div></main><script>const WASM_BASE64="__WASM__";
 (async()=>{
 let c=document.querySelector('#game');const status=document.querySelector('#status'),botButton=document.querySelector('#bot'),soundButton=document.querySelector('#sound');
 try {
@@ -12,70 +12,60 @@ function shader(type,source){const s=gl.createShader(type);gl.shaderSource(s,sou
 const p=gl.createProgram();gl.attachShader(p,shader(gl.VERTEX_SHADER,`#version 300 es
 layout(location=0) in vec4 rect;layout(location=1) in vec4 color;layout(location=2) in float textured;out vec4 col;out vec2 uv;out vec2 scenePos;flat out float tex;
 void main(){uv=vec2(float(gl_VertexID%2),float(gl_VertexID/2));vec2 xy=rect.xy+uv*rect.zw;gl_Position=vec4(xy.x/480.-1.,1.-xy.y/270.,0.,1.);col=color;tex=textured;scenePos=xy;}`));gl.attachShader(p,shader(gl.FRAGMENT_SHADER,`#version 300 es
-precision mediump float;in vec4 col;in vec2 uv;in vec2 scenePos;flat in float tex;uniform sampler2D robot;uniform vec2 lightPos;uniform float lightPower;out vec4 frag;
-void main(){vec4 base=tex>.5?texture(robot,uv)*col:col;float d=length(scenePos-lightPos);float glow=exp(-d*d/48000.);frag=vec4(base.rgb*(.58+.42*glow)+vec3(.18,.09,.025)*glow*lightPower,base.a);}`));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));gl.useProgram(p);
+precision highp float;in vec4 col;in vec2 uv;in vec2 scenePos;flat in float tex;uniform sampler2D robot;uniform vec2 lightPos;uniform float lightPower;out vec4 frag;
+void main(){vec4 base=tex>.5?texture(robot,uv)*col:col;float d=length(scenePos-lightPos);float glow=exp(-d*d/36000.);frag=vec4(base.rgb*(.33+.67*glow)+vec3(.15,.085,.025)*glow*lightPower,base.a);}`));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));gl.useProgram(p);
 const vao=gl.createVertexArray();gl.bindVertexArray(vao);const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,28000*36,gl.DYNAMIC_DRAW);for(const [i,n,offset] of [[0,4,0],[1,4,16],[2,1,32]]){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,36,offset);gl.vertexAttribDivisor(i,1);}
 const texture=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texture);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.uniform1i(gl.getUniformLocation(p,'robot'),0);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.clearColor(24/255,33/255,43/255,1);
 uploadSprite=()=>{gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,22,30,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(e.memory.buffer,e.sprite_data(),22*30*4));};
-const lightPos=gl.getUniformLocation(p,'lightPos'),lightPower=gl.getUniformLocation(p,'lightPower');draw=n=>{gl.uniform2f(lightPos,e.player_x()-e.camera_x(),e.player_y()-e.camera_y()-32);gl.uniform1f(lightPower,e.active()?1+e.motor_load():0.3);gl.viewport(0,0,c.width,c.height);gl.clear(gl.COLOR_BUFFER_BIT);gl.bufferSubData(gl.ARRAY_BUFFER,0,new Float32Array(e.memory.buffer,e.instance_data(),n*9));gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,n);};mode='WebGL 2';
+const lightPos=gl.getUniformLocation(p,'lightPos'),lightPower=gl.getUniformLocation(p,'lightPower');draw=n=>{gl.uniform2f(lightPos,e.player_x()-e.camera_x(),e.player_y()-e.camera_y());gl.uniform1f(lightPower,e.active()?1+e.motor_load():0.3);gl.viewport(0,0,c.width,c.height);gl.clear(gl.COLOR_BUFFER_BIT);gl.bufferSubData(gl.ARRAY_BUFFER,0,new Float32Array(e.memory.buffer,e.instance_data(),n*9));gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,n);};mode='WebGL 2';
 }catch(err){if(gl){const replacement=c.cloneNode();c.replaceWith(replacement);c=replacement;}const g=c.getContext('2d');if(!g)throw Error('No renderer available');const sprite=document.createElement('canvas');sprite.width=22;sprite.height=30;const sg=sprite.getContext('2d');uploadSprite=()=>{sg.putImageData(new ImageData(new Uint8ClampedArray(e.memory.buffer,e.sprite_data(),22*30*4).slice(),22,30),0,0);};draw=n=>{g.setTransform(c.width/960,0,0,c.height/540,0,0);g.globalAlpha=1;g.fillStyle='#18212b';g.fillRect(0,0,960,540);const a=new Float32Array(e.memory.buffer,e.instance_data(),n*9);for(let i=0;i<a.length;i+=9){g.globalAlpha=a[i+7];if(a[i+8]>.5){g.imageSmoothingEnabled=false;g.drawImage(sprite,a[i],a[i+1],a[i+2],a[i+3]);}else{g.fillStyle=`rgb(${Math.round(a[i+4]*255)},${Math.round(a[i+5]*255)},${Math.round(a[i+6]*255)})`;g.fillRect(a[i],a[i+1],a[i+2],a[i+3]);}}g.globalAlpha=1;};mode='Canvas 2D (WebGL unavailable)';}
 let audio=null,soundEnabled=true,last=0,previous='';
 function initAudio(){if(!soundEnabled)return;try{if(!audio){const A=window.AudioContext||window.webkitAudioContext;if(!A)throw Error('Web Audio unavailable');const ctx=new A(),master=ctx.createGain(),filter=ctx.createBiquadFilter(),motor=ctx.createOscillator(),sub=ctx.createOscillator(),motorGain=ctx.createGain(),subGain=ctx.createGain(),noiseGain=ctx.createGain(),noise=ctx.createBufferSource(),buffer=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate),data=buffer.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;motor.type='sawtooth';motor.frequency.value=105;sub.type='square';sub.frequency.value=52.5;motorGain.gain.value=.45;subGain.gain.value=.13;noise.buffer=buffer;noise.loop=true;noiseGain.gain.value=.12;filter.type='lowpass';filter.frequency.value=750;master.gain.value=0;motor.connect(motorGain).connect(filter);sub.connect(subGain).connect(filter);noise.connect(noiseGain).connect(filter);filter.connect(master).connect(ctx.destination);motor.start();sub.start();noise.start();audio={ctx,master,filter,motor,sub,noiseGain};}audio.ctx.resume().catch(()=>{});}catch(e){soundEnabled=false;soundButton.textContent='Sound unavailable';soundButton.setAttribute('aria-pressed','false');}}
 function updateAudio(){const load=e.motor_load();if(!audio)return;const {ctx,master,filter,motor,sub,noiseGain}=audio,t=ctx.currentTime,active=soundEnabled&&e.active(),f=108-30*load+3*Math.sin(e.time_value()*31);master.gain.setTargetAtTime(active ? .13 : 0,t,.025);motor.frequency.setTargetAtTime(f,t,.035);sub.frequency.setTargetAtTime(f/2,t,.035);filter.frequency.setTargetAtTime(780+650*load,t,.035);noiseGain.gain.setTargetAtTime(.09+.4*load,t,.03);}
 soundButton.onclick=()=>{soundEnabled=!soundEnabled;soundButton.textContent=soundEnabled?'Sound: on':'Sound: off';soundButton.setAttribute('aria-pressed',String(soundEnabled));if(soundEnabled)initAudio();};
-const left=new Set(),right=new Set(),saw=new Set(),drill=new Set(),up=new Set();
-const directionOrder=new Map(),commands=[];
-let sequence=0,upAim=false;
-function pressDirection(set,key){if(!set.has(key)){set.add(key);if(set===left||set===right||set===up||set===drill)directionOrder.set(key,++sequence);}}
-function releaseDirection(set,key){set.delete(key);directionOrder.delete(key);}
-function latest(set){let order=0;for(const key of set)order=Math.max(order,directionOrder.get(key)||0);return order;}
-function enqueue(set,key,pressed){commands.push({set,key,pressed});}
-function applyCommands(){
-    for(const {set,key,pressed} of commands){
-        if(pressed){
-            if(set===up&&!up.size)upAim=Boolean(e.request_up());
-            pressDirection(set,key);
-        }else{
-            releaseDirection(set,key);
-            if(set===up&&!up.size)upAim=false;
-        }
-        syncInput();
-    }
-    commands.length=0;
+// Ordered physical input; the last held direction wins, including touch.
+const heldKeys=new Map(),commands=[];
+const keyDirections={ArrowRight:1,KeyD:1,ArrowDown:2,KeyS:2,ArrowLeft:3,KeyA:3,ArrowUp:4,KeyW:4,Space:0};
+function syncInput(){
+    let direction=0,motor=false;
+    for(const value of heldKeys.values()){if(value===0)motor=true;else direction=value;}
+    e.move(direction);e.press(Number(motor));
 }
-let aimPointer=null;
-function syncInput(){e.move(Math.sign(latest(right)-latest(left)));e.press(Number(saw.size>0||[...drill].some(v=>typeof v==='number')));e.drill(latest(drill)>latest(up)?1:upAim&&up.size?-1:0);}
-function clearInput(){commands.length=0;directionOrder.clear();left.clear();right.clear();saw.clear();drill.clear();up.clear();upAim=false;aimPointer=null;e.cancel_jump();syncInput();}
+function enqueue(key,value,pressed){commands.push({key,value,pressed});}
+function applyCommands(){
+    if(!commands.length)return;
+    for(const {key,value,pressed} of commands){
+        if(pressed){if(!heldKeys.has(key))heldKeys.set(key,value);}
+        else heldKeys.delete(key);
+    }
+    commands.length=0;syncInput();
+}
+function clearInput(){commands.length=0;heldKeys.clear();syncInput();}
 function reset(){clearInput();e.reset();uploadSprite();}
-function bindHold(id,set,onStart=()=>{}){
+function bindHold(id,value){
     const button=document.querySelector('#'+id);
     button.addEventListener('pointerdown',ev=>{
         ev.preventDefault();if(e.running_bot())return;
-        enqueue(set,ev.pointerId,true);button.setPointerCapture(ev.pointerId);onStart();
+        if(value===0)initAudio();
+        enqueue('p'+ev.pointerId,value,true);button.setPointerCapture(ev.pointerId);
     });
-    for(const name of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(name,ev=>{enqueue(set,ev.pointerId,false);});
+    for(const name of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(name,ev=>enqueue('p'+ev.pointerId,value,false));
 }
-bindHold('left',left);bindHold('right',right);bindHold('saw',saw,initAudio);bindHold('drill',drill,initAudio);bindHold('jump',up);document.querySelector('#fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else {await document.querySelector('main').requestFullscreen();if(matchMedia('(pointer:coarse)').matches){try{await screen.orientation?.lock?.('landscape');}catch{}}}}catch{document.querySelector('#fullscreen').textContent='Fullscreen unavailable';}};
-function aimAt(ev){const r=c.getBoundingClientRect();e.aim((ev.clientY-r.top)*540/r.height);}
-c.addEventListener('pointerdown',ev=>{
-    if(e.running_bot()||aimPointer!==null)return;
-    ev.preventDefault();initAudio();aimPointer=ev.pointerId;saw.add(ev.pointerId);
-    c.setPointerCapture(ev.pointerId);syncInput();aimAt(ev);
-});
-c.addEventListener('pointermove',ev=>{if(aimPointer===ev.pointerId)aimAt(ev);});
-for(const name of ['pointerup','pointercancel','lostpointercapture'])c.addEventListener(name,ev=>{
-    if(aimPointer===ev.pointerId){aimPointer=null;saw.delete(ev.pointerId);syncInput();}
-});
-const keySets={ArrowLeft:left,KeyA:left,ArrowRight:right,KeyD:right,Space:saw,KeyS:drill,ArrowDown:drill,KeyW:up,ArrowUp:up};
+bindHold('right',1);bindHold('down',2);bindHold('left',3);bindHold('up',4);bindHold('saw',0);
 window.addEventListener('keydown',ev=>{
-    const set=keySets[ev.code];
-    if(set){ev.preventDefault();if(e.running_bot()||ev.repeat)return;enqueue(set,ev.code,true);if(set===saw||set===drill)initAudio();}
+    if(!Object.hasOwn(keyDirections,ev.code))return;
+    ev.preventDefault();if(e.running_bot()||ev.repeat)return;
+    const value=keyDirections[ev.code];if(value===0)initAudio();enqueue(ev.code,value,true);
 });
-window.addEventListener('keyup',ev=>{const set=keySets[ev.code];if(set){ev.preventDefault();enqueue(set,ev.code,false);}});
+window.addEventListener('keyup',ev=>{
+    if(!Object.hasOwn(keyDirections,ev.code))return;
+    ev.preventDefault();enqueue(ev.code,keyDirections[ev.code],false);
+});
 window.addEventListener('blur',clearInput);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){clearInput();if(audio)audio.ctx.suspend().catch(()=>{});}});
 document.querySelector('#reset').onclick=reset;
 botButton.onclick=()=>{clearInput();initAudio();e.start_bot();uploadSprite();};
+document.querySelector('#fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else{await document.querySelector('main').requestFullscreen();if(matchMedia('(pointer:coarse)').matches){try{await screen.orientation?.lock?.('landscape');}catch{}}}}catch{document.querySelector('#fullscreen').textContent='Fullscreen unavailable';}};
 function resize(){const r=c.getBoundingClientRect(),dpr=window.devicePixelRatio||1;const w=Math.max(1,Math.round(r.width*dpr)),h=Math.max(1,Math.round(r.height*dpr));if(c.width!==w||c.height!==h){c.width=w;c.height=h;}}
 let accumulator=0;
 function frame(t){
@@ -83,11 +73,10 @@ function frame(t){
     applyCommands();accumulator+=dt;
     while(accumulator>=1/120){
         e.step(1/120);accumulator-=1/120;
-        if(upAim&&e.on_ground()){upAim=false;syncInput();}
     }
     updateAudio();resize();draw(e.render());
     botButton.disabled=!!e.running_bot();
-    const label=e.cut_count()+'/'+e.count()+' pixels · '+e.particle_count()+' particles · '+e.terrain_cut_count()+' terrain cells'+(mode==='WebGL 2'?' · 1 draw call':'')+(e.bot_result()===1?' · Bot test passed':e.bot_result()===-1?' · Bot test failed':'');
+    const label=e.cut_count()+'/'+e.count()+' pixels · '+e.particle_count()+' particles · '+e.terrain_cut_count()+' wall/furniture cells'+(mode==='WebGL 2'?' · 1 draw call':'')+(e.bot_result()===1?' · Bot test passed':e.bot_result()===-1?' · Bot test failed':'');
     if(label!==previous){status.textContent=label;previous=label;}
     requestAnimationFrame(frame);
 }

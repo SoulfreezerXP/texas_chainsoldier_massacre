@@ -1,45 +1,11 @@
-# Texas Chainsoldier Massacre
+# Texas Chainsoldier Massacre — Top-down test
 
-Prototype 2 — fullscreen movement and destructible terrain test area with three humanoid robotic targets.
+Separate experimental branch. The existing side-scrolling demo is preserved on test/side-scrolling and main.
 
-Play the latest tested build at https://soulfreezerxp.github.io/texas_chainsoldier_massacre/. Move with Left/Right, press Up to jump, press Up again while airborne and hold to aim upward, and press Down to aim downward. Space activates the saw. A/D/W/S are equivalent alternatives. On touch devices, use JUMP to jump and press it again while airborne to aim upward; hold SAW to cut. Touch controls are provided for mobile testing. Fullscreen is available through the browser button. Sound starts after interaction.
+Arrow keys or WASD move in four directions. The saw follows the most recently pressed held direction. Space activates the motor. Touch buttons and fullscreen are available. Walk into the open south entrance, explore the rooms, or cut through wooden walls and furniture. Steel remains solid. Three stationary robotic targets exercise the existing pixel destruction mechanic.
 
-## Current implementation
+No boost, enemy AI, progression or final art is included. Movement speed and the house layout are provisional.
 
-- C++23 simulation compiled to WebAssembly, including movement, jumping, terrain collision and cutting, particles and bot.
-- WebGL 2 instanced rendering, with Canvas 2D fallback.
-- JavaScript host for browser input, graphics and Web Audio.
-- No external game engine, assets or runtime libraries.
+Build with the existing CMake/Clang wasm32 setup and run CTest. GitHub Actions also checks Chromium WebGL 2, keyboard rollover and multitouch. The branch publishes a combined Pages artifact with the preserved side-scrolling build at the root and the new demo at /top-down/. A standalone HTML artifact is also uploaded. A subsequent main deployment can replace this Pages artifact.
 
-This is the existing experimental mechanic, not a finished game or final engine architecture. The side-view test area and movement are implemented; game rules, final visual style and long-term toolchain remain open. The developer directs design; the AI implements requested changes. Avoid speculative abstractions and unrelated refactoring. Do not copy or modify the separate Soul Engine repository.
-
-## Build and test
-
-The initial prototype uses Clang's wasm32 backend and wasm-ld directly, not the full Emscripten SDK or C++ standard library. This is a temporary minimal build route.
-
-Requires CMake, Clang with WebAssembly support and wasm-ld, Python 3; Node.js is optional for headless tests.
-
-```sh
-cmake -S . -B build
-cmake --build build
-ctest --test-dir build --output-on-failure
-```
-
-Open build/index.html. The committed root index.html is the original self-contained snapshot. CI builds a fresh index.html from source, tests it and publishes only the generated artifact; do not edit the snapshot for new releases.
-
-## Continuous integration and deployment
-
-GitHub Actions runs on pushes to main/develop, pull requests targeting those branches, and manual dispatch. The workflow builds the C++ source, checks movement, jumping, terrain destruction, steel boundaries, reset and four headless bot cases and runs a Chromium/WebGL 2 smoke test (including mobile multi-touch) using software rendering. Only successful main builds are deployed. GitHub Pages must be enabled once in Settings → Pages → Source: GitHub Actions. The published URL is https://soulfreezerxp.github.io/texas_chainsoldier_massacre/.
-
-Inspect workflow logs before declaring a change tested. Browser smoke tests do not establish device performance or subjective gameplay quality.
-
-## Source layout
-
-- src/experiment.cpp: current C++ prototype
-- web/template.html: browser host and rendering
-- tools/embed_wasm.py: embed the compiled module into a standalone HTML file
-- tests/bot.mjs: deterministic headless bot checks
-- tests/browser.mjs: browser smoke test
-- .github/workflows/game.yml: build, test and deploy
-
-Keep gameplay experiments small and playable. Test the existing behavior before changing it. No license or final release name rights have been decided.
+Source: src/experiment.cpp (C++23 simulation), web/template.html (browser host), tests/bot.mjs, tests/browser.mjs. No external runtime libraries or private engine code.

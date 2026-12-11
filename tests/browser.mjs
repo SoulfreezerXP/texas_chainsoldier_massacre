@@ -9,13 +9,21 @@ let browser;
 try{
  browser=await chromium.launch({headless:true,args:["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
  const page=await browser.newPage({viewport:{width:960,height:680}});
+ await page.addInitScript(()=>{
+  window.motorGainTargets=[];
+  const original=AudioParam.prototype.setTargetAtTime;
+  AudioParam.prototype.setTargetAtTime=function(value,...args){
+   if(value===.13||value===0)window.motorGainTargets.push(value);
+   return original.call(this,value,...args);
+  };
+ });
  const errors=[];page.on("pageerror",e=>errors.push(e.message));page.on("console",m=>{if(m.type()==="error")errors.push(m.text());});
  const url="http://127.0.0.1:"+server.address().port;
  await page.goto(url);await page.waitForFunction(()=>window.experiment);
  assert.match(await page.locator("#backend").textContent(),/WebAssembly \/ WebGL 2/);
  await page.waitForFunction(()=>/\b[1-9]\d* FPS\b/.test(document.querySelector("#status").textContent));
- assert.equal(await page.evaluate(()=>window.experiment.saw_enabled()),0);
- assert.equal(await page.locator("#saw").isVisible(),false);
+ assert.equal(await page.evaluate(()=>window.experiment.saw_enabled()),1);
+ assert.equal(await page.locator("#sound").isVisible(),true);
  const axes=(x,y)=>page.waitForFunction(([x,y])=>window.experiment.movement_x()===x&&window.experiment.movement_y()===y,[x,y]);
  await page.keyboard.down("ArrowUp");await axes(0,-1);
  await page.keyboard.down("KeyD");await axes(1,-1);
@@ -30,25 +38,39 @@ try{
  await page.keyboard.down("ArrowUp");await axes(0,-1);
  await page.keyboard.up("KeyW");await axes(0,-1); // alias remains held
  await page.keyboard.up("ArrowUp");await axes(0,0);
- await page.keyboard.down("Space");assert.equal(await page.evaluate(()=>window.experiment.active()),0);
- await page.keyboard.up("Space");
+ await page.keyboard.down("Space");
+ await page.waitForFunction(()=>window.experiment.active()&&window.motorGainTargets.includes(.13));
+ await page.keyboard.down("KeyD");await axes(1,0);
+ await page.waitForFunction(()=>Math.abs(window.experiment.movement_velocity_x()-280)<.1);
+ await page.keyboard.up("Space");await page.waitForFunction(()=>!window.experiment.active()&&window.motorGainTargets.at(-1)===0);
+ await axes(1,0);
+ await page.keyboard.up("KeyD");await axes(0,0);
+ await page.locator("#sound").click();
+ await page.evaluate(()=>{window.motorGainTargets=[];});
+ await page.keyboard.down("Space");await page.waitForFunction(()=>window.experiment.active()&&window.motorGainTargets.length>0);
+ assert.ok(!(await page.evaluate(()=>window.motorGainTargets.includes(.13))),"Muted motor must stay silent");
+ await page.keyboard.up("Space");await page.waitForFunction(()=>!window.experiment.active());
+ await page.locator("#sound").click();
  await page.locator("#reset").click();assert.equal(await page.evaluate(()=>window.experiment.terrain_cut_count()),0);
  const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
  mobile.on("pageerror",e=>errors.push(e.message));await mobile.goto(url);await mobile.waitForFunction(()=>window.experiment);
  const cdp=await mobile.context().newCDPSession(mobile);
- const a=await mobile.locator("#up").boundingBox(),b=await mobile.locator("#right").boundingBox();
- const up={x:a.x+a.width/2,y:a.y+a.height/2,id:1},right={x:b.x+b.width/2,y:b.y+b.height/2,id:2};
+ const a=await mobile.locator("#up").boundingBox(),b=await mobile.locator("#right").boundingBox(),c=await mobile.locator("#saw").boundingBox();
+ assert.ok(c,"Touch saw button visible");
+ const up={x:a.x+a.width/2,y:a.y+a.height/2,id:1},right={x:b.x+b.width/2,y:b.y+b.height/2,id:2},saw={x:c.x+c.width/2,y:c.y+c.height/2,id:3};
  await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[up]});
  await mobile.waitForFunction(()=>window.experiment.movement_y()===-1);
  await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[up,right]});
  await mobile.waitForFunction(()=>window.experiment.movement_y()===-1&&window.experiment.movement_x()===1);
+ await cdp.send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[up,right,saw]});
+ await mobile.waitForFunction(()=>window.experiment.active()&&window.experiment.movement_y()===-1&&window.experiment.movement_x()===1);
  await cdp.send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
- await mobile.waitForFunction(()=>window.experiment.movement_y()===0&&window.experiment.movement_x()===0);
+ await mobile.waitForFunction(()=>!window.experiment.active()&&window.experiment.movement_y()===0&&window.experiment.movement_x()===0);
  await mobile.close();
  // Existing destruction bot is still available through the regression-test API.
  const result=await page.evaluate(()=>{const e=window.experiment;e.set_saw_enabled(1);e.start_bot();for(let i=0;i<20000&&e.running_bot();++i)e.step(1/60);return e.bot_result();});
  assert.equal(result,1);await page.locator("#reset").click();
- assert.equal(await page.evaluate(()=>window.experiment.saw_enabled()),0);
+ assert.equal(await page.evaluate(()=>window.experiment.saw_enabled()),1);
  assert.equal(await page.evaluate(()=>document.querySelector("#game").getContext("webgl2").getError()),0);
- assert.deepEqual(errors,[]);console.log("PASS WebGL 2, independent axis rollover, key aliases, multi-touch and preserved saw bot");
+ assert.deepEqual(errors,[]);console.log("PASS WebGL 2, axis rollover, key aliases, motor audio gain, mute, multi-touch saw and destruction bot");
 }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}

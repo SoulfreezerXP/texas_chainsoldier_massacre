@@ -57,7 +57,19 @@ game.move_axes(-1,-1,3);advance(.15);
 assert.ok(game.player_x()<blockedX-40,"Slide along wall");
 assert.ok(Math.abs(game.player_y()-blockedY)<3,"Wall still blocks north");
 console.log("PASS independent acceleration, immediate stop/reversal, full component speed, wall sliding and disabled saw");
-// Preserve the earlier saw tests, using explicit opt-in.
+// Saw visibility and motor activation must not alter free-space movement.
+for(const enabled of [0,1]){
+ game.set_saw_enabled(enabled);game.reset();game.press(1);game.move_axes(1,1,1);
+ near(game.movement_velocity_x(),startSpeed,"Saw-independent start x");
+ near(game.movement_velocity_y(),startSpeed,"Saw-independent start y");
+ advance(.05);near(game.movement_velocity_x(),maxSpeed,"Saw-independent cap");
+ near(game.player_x(),initialX+rampDistance(.05),"Saw-independent distance x");
+ near(game.player_y(),initialY+rampDistance(.05),"Saw-independent distance y");
+ game.move_axes(-1,1,3);near(game.movement_velocity_x(),-startSpeed,"Saw-independent reversal");
+ near(game.movement_velocity_y(),maxSpeed,"Saw-independent orthogonal velocity");
+ game.move_axes(0,0,0);game.press(0);assert.equal(game.movement_velocity_x(),0);assert.equal(game.active(),0);
+}
+// Preserve the earlier saw tests, now using the same movement physics.
 game.set_saw_enabled(1);
 game.reset();const x=game.player_x(),y=game.player_y();
 game.move(4);advance(1);assert.ok(game.player_y()<y-270);assert.equal(game.facing_direction(),4);

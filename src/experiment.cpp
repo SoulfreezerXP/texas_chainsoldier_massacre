@@ -195,8 +195,8 @@ void move_axes(int x,int y,int target){if(!bot)setMovement(x,y,target);}
 void move(int d){move_axes(d==1?1:d==3?-1:0,d==2?1:d==4?-1:0,d);}
 int movement_x(){return movementX;}
 int movement_y(){return movementY;}
-float movement_velocity_x(){return sawEnabled?axisX()*Speed:velocityX;}
-float movement_velocity_y(){return sawEnabled?axisY()*Speed:velocityY;}
+float movement_velocity_x(){return velocityX;}
+float movement_velocity_y(){return velocityY;}
 // Keep the previous cutting experiment available for regression tests.
 void set_saw_enabled(int enabled){if(!bot){sawEnabled=enabled!=0;held=false;}}
 int saw_enabled(){return sawEnabled;}
@@ -225,9 +225,9 @@ void step(float dt){
         if(active())cut();
         rotate(h,active());
         if(movementX||movementY){
-            // Keep the earlier saw regression experiment at its original fixed speed.
-            const float dx=sawEnabled?axisX()*Speed*h:axisDisplacement(axisX(),velocityX,h);
-            const float dy=sawEnabled?axisY()*Speed*h:axisDisplacement(axisY(),velocityY,h);
+            // Motor state does not change the movement response.
+            const float dx=axisDisplacement(axisX(),velocityX,h);
+            const float dy=axisDisplacement(axisY(),velocityY,h);
             // Retain the original straight drilling clearance in the saw experiment.
             if(active()&&!(movementX&&movementY)&&forwardX*axisX()+forwardY*axisY()>.999f)
                 cutTerrain(min(px,px+dx)-Radius-1,min(py,py+dy)-Radius-1,

@@ -2,7 +2,7 @@
 
 Prototype 2 — fullscreen movement and destructible terrain test area with three humanoid robotic targets.
 
-Play the latest tested build at https://soulfreezerxp.github.io/texas_chainsoldier_massacre/. Move with A/D or arrow keys, W/Up to jump, Space to cut, W/Up plus Space to cut upward, and S/Down plus Space to drill. Hold JUMP and SAW together for upward cutting on touch devices. Touch controls are provided for mobile testing. Fullscreen is available through the browser button. Sound starts after interaction.
+Play the latest tested build at https://soulfreezerxp.github.io/texas_chainsoldier_massacre/. Move with Left/Right, press Up to jump, press Up again while airborne and hold to aim upward, and press Down to aim downward. Space activates the saw. A/D/W/S are equivalent alternatives. On touch devices, use JUMP to jump and press it again while airborne to aim upward; hold SAW to cut. Touch controls are provided for mobile testing. Fullscreen is available through the browser button. Sound starts after interaction.
 
 ## Current implementation
 

@@ -17,6 +17,7 @@ static int n,np,ns,ni,removed,dug,direction,facing,botRow,result;
 static bool held,bot,grounded;
 static int verticalSaw;
 static float jumpBuffer;
+static bool tunnelJumpRequested;
 static float px,py,vy,cx,cy,aimOffset,clockTime,load,walkTime;
 static U rng;
 static float min(float a,float b){return a<b?a:b;}
@@ -67,7 +68,7 @@ static void cut(){
 }
 extern "C" {
 void reset(){
-    n=np=ns=removed=dug=direction=botRow=result=0;facing=1;held=bot=false;verticalSaw=0;grounded=true;jumpBuffer=0;
+    n=np=ns=removed=dug=direction=botRow=result=0;facing=1;held=bot=false;verticalSaw=0;grounded=true;jumpBuffer=0;tunnelJumpRequested=false;
     px=100;py=Ground;vy=cx=0;cy=Ground-H*.73f;aimOffset=-30;clockTime=load=walkTime=0;rng=872341u;
     for(int y=0;y<NY;++y)for(int x=0;x<NX;++x){
         const bool dirt=x>=128&&x<320&&y>=Ground/Cell&&y<166&&x!=224;
@@ -94,7 +95,19 @@ void aim(float y){if(!bot){verticalSaw=y>py-cy+8?1:y<py-cy-Height?-1:0;aimOffset
 void drill(int p){if(!bot){verticalSaw=p<0?-1:p>0?1:0;if(!verticalSaw)aimOffset=-30;}}
 int saw_direction(){return verticalSaw;}
 void jump(){if(!bot)jumpBuffer=.12f;}
-void cancel_jump(){jumpBuffer=0;}
+// Returns 1 for upward aiming, 0 when Up requests a jump.
+int request_up(){
+    if(bot)return 0;
+    bool tunnelSupport=false;
+    if(held&&verticalSaw>0&&vy>=0){
+        for(int j=max(0,cell(py-Height));j<=min(NY-1,cell(py+56));++j)
+            for(int i=max(0,cell(px-30));i<=min(NX-1,cell(px+30));++i)
+                if(terrain[j][i]==1)tunnelSupport=true;
+    }
+    if(grounded||tunnelSupport){jump();tunnelJumpRequested=tunnelSupport;return 0;}
+    return 1;
+}
+void cancel_jump(){jumpBuffer=0;tunnelJumpRequested=false;}
 void press(int p){if(!bot)held=p!=0;}
 void start_bot(){reset();bot=true;}
 int active(){return held||bot;} int running_bot(){return bot;} int count(){return n;}
@@ -122,14 +135,14 @@ void step(float dt){
         if(direction)facing=direction;
         // A drill jump can push off nearby earth while descending a tunnel.
         bool drillSupport=false;
-        if(jumpBuffer>0&&active()&&verticalSaw!=0){
+        if(jumpBuffer>0&&active()&&(verticalSaw!=0||tunnelJumpRequested)){
             for(int j=max(0,cell(py-Height));j<=min(NY-1,cell(py+56));++j)
                 for(int i=max(0,cell(px-30));i<=min(NX-1,cell(px+30));++i)
                     if(terrain[j][i]==1)drillSupport=true;
         }
         if(jumpBuffer>0&&(grounded||(drillSupport&&vy>=0))){
-            vy=-JumpSpeed;grounded=false;jumpBuffer=0;
-        }else jumpBuffer=max(0,jumpBuffer-h);
+            vy=-JumpSpeed;grounded=false;jumpBuffer=0;tunnelJumpRequested=false;
+        }else {jumpBuffer=max(0,jumpBuffer-h);if(jumpBuffer==0)tunnelJumpRequested=false;}
         if(active())cut();
         float dx=direction*Speed*h;
         // Remove dirt from the swept body path, but never remove steel.

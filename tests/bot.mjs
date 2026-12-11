@@ -13,6 +13,12 @@ game.drill(1);game.press(1);advance(2);assert.ok(game.terrain_cut_count()>100);a
 assert.equal(game.terrain_at(224,90),2,"Steel boundary must survive");
 advance(3);assert.ok(game.player_y()<=166*8+.1,"Steel floor must stop drilling");
 game.reset();assert.equal(game.terrain_cut_count(),0);assert.equal(game.terrain_at(140,78),1);
+// State-dependent Up: ground requests a jump, airborne requests aim without a second jump.
+game.reset();assert.equal(game.request_up(),0);assert.equal(game.saw_direction(),0);
+advance(.15);assert.equal(game.on_ground(),0);assert.equal(game.request_up(),1);
+game.drill(-1);assert.equal(game.saw_direction(),-1);advance(.25);
+assert.ok(game.player_y()<y-300);game.drill(0);advance(2);
+assert.equal(game.on_ground(),1);assert.equal(game.request_up(),0);
 // Jump while moving: both axes advance in the same simulation interval.
 game.reset();game.move(1);game.jump();advance(.4);
 assert.ok(game.player_x()>x+150);assert.ok(game.player_y()<y-300);

@@ -13,13 +13,13 @@ add_custom_command(
         -Wl,--no-entry -Wl,--export-all -Wl,--allow-undefined -Wl,--strip-all
         "${CMAKE_CURRENT_SOURCE_DIR}/src/experiment.cpp" -o "${WASM_FILE}"
     DEPENDS src/experiment.cpp src/collision_world.h src/saw_geometry.h
-        src/game_types.h src/renderer.h src/player_animation.h src/collision_handler.h src/particle_system.h src/saw.h src/player.h src/scene.h src/enemy.h
+        src/game_types.h src/renderer.h src/player_animation.h src/collision_handler.h src/particle_system.h src/saw.h src/player.h src/scene.h src/enemy.h src/building_visual.h
     VERBATIM)
 add_custom_command(
     OUTPUT "${HTML_FILE}"
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_wasm.py"
         "${CMAKE_CURRENT_SOURCE_DIR}/web/template.html" "${WASM_FILE}" "${HTML_FILE}"
-    DEPENDS "${WASM_FILE}" web/template.html tools/embed_wasm.py assets/player-idle.png assets/player-walk.png assets/environment.png
+    DEPENDS "${WASM_FILE}" web/template.html tools/embed_wasm.py assets/player-idle.png assets/player-walk.png assets/environment.png "assets/CHAINSAW OVERDRIVE.mp3"
     VERBATIM)
 add_custom_target(game ALL DEPENDS "${HTML_FILE}")
 enable_testing()
@@ -40,7 +40,7 @@ add_custom_command(
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/object_state.cpp" -o "${OBJECT_TEST}"
     DEPENDS tests/object_state.cpp src/player.h src/player_animation.h src/saw.h
         src/saw_geometry.h src/particle_system.h src/collision_handler.h src/collision_world.h
-        src/renderer.h src/game_types.h
+        src/renderer.h src/game_types.h src/building_visual.h
     VERBATIM)
 add_custom_target(object_state_tests ALL DEPENDS "${OBJECT_TEST}")
 add_test(NAME object_state COMMAND "${OBJECT_TEST}")

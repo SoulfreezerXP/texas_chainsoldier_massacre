@@ -72,9 +72,14 @@ if(a[i+8]>.5){g.imageSmoothingEnabled=false;g.drawImage(sheets[a[i+11]],Math.rou
 else{g.fillStyle=`rgb(${Math.round(a[i+4]*255)},${Math.round(a[i+5]*255)},${Math.round(a[i+6]*255)})`;g.fillRect(0,0,a[i+2],a[i+3]);}g.restore();}g.globalAlpha=1;};mode='Canvas 2D (WebGL unavailable)';
 }
 let audio=null,soundEnabled=true,last=0,previous='';
+const music=new Audio('data:audio/mpeg;base64,__MUSIC__');
+music.loop=true;music.preload='none';music.volume=.35;
+function startMusic(){if(soundEnabled&&!document.hidden&&music.paused)music.play().catch(()=>{});}
+window.addEventListener('keydown',startMusic);
+window.addEventListener('pointerdown',startMusic);
 function initAudio(){if(!soundEnabled)return;try{if(!audio){const A=window.AudioContext||window.webkitAudioContext;if(!A)throw Error('Web Audio unavailable');const ctx=new A(),master=ctx.createGain(),filter=ctx.createBiquadFilter(),motor=ctx.createOscillator(),sub=ctx.createOscillator(),motorGain=ctx.createGain(),subGain=ctx.createGain(),noiseGain=ctx.createGain(),noise=ctx.createBufferSource(),buffer=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate),data=buffer.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;motor.type='sawtooth';motor.frequency.value=105;sub.type='square';sub.frequency.value=52.5;motorGain.gain.value=.45;subGain.gain.value=.13;noise.buffer=buffer;noise.loop=true;noiseGain.gain.value=.12;filter.type='lowpass';filter.frequency.value=750;master.gain.value=0;motor.connect(motorGain).connect(filter);sub.connect(subGain).connect(filter);noise.connect(noiseGain).connect(filter);filter.connect(master).connect(ctx.destination);motor.start();sub.start();noise.start();audio={ctx,master,filter,motor,sub,noiseGain};}audio.ctx.resume().catch(()=>{});}catch(e){soundEnabled=false;soundButton.textContent='Sound unavailable';soundButton.setAttribute('aria-pressed','false');}}
 function updateAudio(){const load=e.motor_load();if(!audio)return;const {ctx,master,filter,motor,sub,noiseGain}=audio,t=ctx.currentTime,active=soundEnabled&&e.active(),f=108-30*load+3*Math.sin(e.time_value()*31);master.gain.setTargetAtTime(active ? .13 : 0,t,.025);motor.frequency.setTargetAtTime(f,t,.035);sub.frequency.setTargetAtTime(f/2,t,.035);filter.frequency.setTargetAtTime(780+650*load,t,.035);noiseGain.gain.setTargetAtTime(.09+.4*load,t,.03);}
-soundButton.onclick=()=>{soundEnabled=!soundEnabled;soundButton.textContent=soundEnabled?'Sound: on':'Sound: off';soundButton.setAttribute('aria-pressed',String(soundEnabled));if(soundEnabled)initAudio();};
+soundButton.onclick=()=>{soundEnabled=!soundEnabled;soundButton.textContent=soundEnabled?'Sound: on':'Sound: off';soundButton.setAttribute('aria-pressed',String(soundEnabled));if(soundEnabled){initAudio();startMusic();}else music.pause();};
 // Ordered physical input; newest held direction wins independently on each axis.
 const heldKeys=new Map(),commands=[];
 const keyDirections={ArrowRight:1,KeyD:1,ArrowDown:2,KeyS:2,ArrowLeft:3,KeyA:3,ArrowUp:4,KeyW:4,Space:0};
@@ -121,7 +126,7 @@ window.addEventListener('keyup',ev=>{
     ev.preventDefault();enqueue(ev.code,keyDirections[ev.code],false);
 });
 window.addEventListener('blur',clearInput);
-document.addEventListener('visibilitychange',()=>{if(document.hidden){clearInput();if(audio)audio.ctx.suspend().catch(()=>{});}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){clearInput();music.pause();if(audio)audio.ctx.suspend().catch(()=>{});}else startMusic();});
 document.querySelector('#reset').onclick=reset;
 botButton.onclick=()=>{};
 document.querySelector('#fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else{await document.querySelector('main').requestFullscreen();if(matchMedia('(pointer:coarse)').matches){try{await screen.orientation?.lock?.('landscape');}catch{}}}}catch{document.querySelector('#fullscreen').textContent='Fullscreen unavailable';}};

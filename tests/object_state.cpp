@@ -1,4 +1,5 @@
 #include "../src/player.h"
+#include "../src/building_visual.h"
 #include <cassert>
 #include <cmath>
 #include <initializer_list>
@@ -51,6 +52,16 @@ int main(){
     const auto paused=slow.position();
     slow.update(0,true,true);
     assert(slow.position()==paused);
+
+    game::BuildingVisual building({100,200},{10,10,90,90},{2,464,0,100,100});
+    TextSink roofSink;
+    building.update({109,250});assert(building.roofVisible());
+    building.draw(roofSink);assert(roofSink.quads==1);
+    building.update({110,250});assert(!building.roofVisible());
+    building.draw(roofSink);assert(roofSink.quads==1);
+    building.update({170,260});assert(!building.roofVisible());
+    building.update({190,250});assert(building.roofVisible());
+    building.draw(roofSink);assert(roofSink.quads==2);
 
     static game::Renderer renderer;
     for(double fraction : {0.0,0.25,0.49,0.51,0.75}){

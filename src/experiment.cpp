@@ -40,7 +40,7 @@ class Game {
 public:
     void reset(){
         bot=false;botStage=result=0;clockTime=0;
-        collision.reset();particles.reset();player.reset();saw.reset(player.position());scene.reset();
+        collision.reset();particles.reset();player.reset();saw.reset(player.position());scene.reset();scene.updateBuilding(player.position());
     }
     void move(int x,int y,int target){if(!bot)player.setMovement(x,y,target);}
     void press(bool value){if(!bot)saw.press(value);}
@@ -71,6 +71,7 @@ public:
             player.update(h,saw,active());
             saw.finishStep(h,bot);
         }
+        scene.updateBuilding(player.position());
         particles.update(dt,collision);
     }
     int draw(){
@@ -82,6 +83,7 @@ public:
         player.draw(renderer);
         saw.draw(renderer);
         particles.draw(renderer);
+        scene.drawOverhead(renderer);
         return renderer.size();
     }
 };
@@ -108,6 +110,7 @@ void start_bot(){gameInstance.startBot();}
 int active(){return gameInstance.active();}
 int running_bot(){return gameInstance.runningBot();}
 int count(){return gameInstance.getScene().robotCells();}
+int roof_visible(){return gameInstance.getScene().roofVisible();}
 double enemy_x(int i){return gameInstance.getScene().enemyX(i);}
 int cut_count(){return gameInstance.getSaw().robotCount();}
 int terrain_cut_count(){return gameInstance.getSaw().terrainCount();}

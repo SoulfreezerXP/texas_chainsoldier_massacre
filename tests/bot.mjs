@@ -109,7 +109,14 @@ assert.ok(game.player_x()<=1544-bodyHalfExtent+.1,"Steel wall must stop movement
 assert.equal(game.terrain_at(386,225),2);
 game.reset();assert.equal(game.terrain_cut_count(),0);assert.equal(game.terrain_at(275,258),1);
 assert.equal(game.fine_chunk_count(),0,"Reset restores coarse collision");
-console.log("PASS free movement, camera, door, wall collision, wall cutting, steel and reset");
+game.reset();assert.equal(game.roof_visible(),1);
+game.move(4);advance(.7);game.move(0);
+assert.equal(game.roof_visible(),0,"Roof hidden inside house");
+game.render();assert.equal(game.roof_visible(),0,"Rendering does not change roof state");
+game.move(2);advance(.7);game.move(0);
+assert.equal(game.roof_visible(),1,"Roof visible after leaving house");
+game.reset();
+console.log("PASS free movement, camera, door, wall collision, wall cutting, steel, roof and reset");
 // Movement remains immediate, while a quarter turn takes 150 ms.
 game.reset();game.move(1);advance(.075);
 assert.ok(game.player_x()>x+20);assert.ok(Math.abs(game.player_y()-y)<.01);

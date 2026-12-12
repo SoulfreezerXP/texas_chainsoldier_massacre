@@ -10,6 +10,7 @@ for placeholder, path in {
     "__PLAYER_IDLE__": assets / "player-idle.png",
     "__PLAYER_WALK__": assets / "player-walk.png",
     "__ENVIRONMENT__": assets / "environment.png",
+    "__MUSIC__": assets / "CHAINSAW OVERDRIVE.mp3",
 }.items():
     assert source.count(placeholder) == 1
     source = source.replace(placeholder, base64.b64encode(path.read_bytes()).decode("ascii"))

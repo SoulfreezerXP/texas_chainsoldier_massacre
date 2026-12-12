@@ -53,3 +53,7 @@ pixel ratio. The completed frame is scaled by the browser with normal filtering.
 Nearest-neighbor atlas sampling takes place at logical resolution. The Renderer
 rounds the presentation camera to whole logical pixels; the shader light uses
 that same origin. Simulation coordinates and collision remain unrounded.
+
+## Visual prototype with roof and music
+
+BuildingVisual owns a local interior region and roof visibility. Scene updates it from the final player position after simulation, and submits its roof after the world and effects. No generic render-layer framework or new building collision shape. The three texture-array sheets are now 1024 x 512; furniture artwork is mapped from its full image to the surviving geometry as before. The test MP3 is embedded in the standalone HTML and loops after user interaction, with the existing sound toggle. Simulation and collision dimensions are unchanged.

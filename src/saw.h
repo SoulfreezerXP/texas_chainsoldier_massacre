@@ -151,7 +151,7 @@ public:
         renderer.texturedQuad({{o.position.x+o.cosine*lx-o.sine*ly,
                                 o.position.y+o.sine*lx+o.cosine*ly},
                                o.cosine,o.sine,SawGeometry::Width*.5,SawGeometry::Height*.5},
-                              {2,0,80,SawGeometry::Width,SawGeometry::Height});
+                              {2,0,440,2*SawGeometry::Width,2*SawGeometry::Height});
         const auto sawRect=[&](double x,double y,double w,double h,U color){
             const auto& o=world().objects[id];
             const double lx=x-o.pivot.x+w*.5,ly=y-o.pivot.y+h*.5;

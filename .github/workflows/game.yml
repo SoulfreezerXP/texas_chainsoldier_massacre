@@ -32,6 +32,8 @@ jobs:
           cmake --build build --parallel
       - name: Run headless bot tests
         run: ctest --test-dir build --output-on-failure --no-tests=error
+      - name: Measure WebAssembly CPU workload
+        run: node tests/performance.mjs build/experiment.wasm
       - name: Install browser test runner
         run: |
           npm install --no-save --package-lock=false playwright@1.58.2

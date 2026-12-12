@@ -18,13 +18,13 @@ static_assert(sizeof(LightInstance)==8*sizeof(float));
 constexpr int MaxLights=8;
 class Renderer {
     Instance instances[Max*2]{};
-    int count=0,lightCount=0;
+    int count=0,lightCount=0,dropped=0;
     LightInstance lights[MaxLights]{};
     float cx=0,cy=0;
     bool visible(Bounds b) const {return intersects(b,{cx,cy,cx+W,cy+H});}
     void submit(double x,double y,double w,double h,U color,float alpha,
                 double fx,double fy,const SpriteFrame* frame=nullptr) {
-        if(count>=Max*2)return;
+        if(count>=Max*2){++dropped;return;}
         Instance value{float(x-cx),float(y-cy),float(w),float(h),
             float(color>>16&255)/255,float(color>>8&255)/255,float(color&255)/255,
             alpha,frame?1.f:0.f,float(fx),float(fy),0,0,0,1,1};
@@ -37,7 +37,7 @@ class Renderer {
     }
 public:
     void begin(WorldCoordinates position) {
-        count=lightCount=0;
+        count=lightCount=dropped=0;
         // Snap only the presentation camera to the logical pixel grid.
         // World positions and collision geometry retain subpixel precision.
         cx=float(int(clamp(float(position.x-W*.5),0,float(WorldWidth-W))+.5f));
@@ -45,6 +45,7 @@ public:
     }
     Bounds view() const{return {cx,cy,cx+W,cy+H};}
     int size() const{return count;}
+    int droppedCount() const{return dropped;}
     const void* data() const{return instances;}
     int lightsSize() const{return lightCount;}
     const void* lightData() const{return lights;}

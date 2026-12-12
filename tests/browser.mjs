@@ -114,5 +114,15 @@ try{
  await page.waitForFunction(()=>document.querySelector("#victory").hidden);
  assert.equal(await page.evaluate(()=>window.experiment.saw_enabled()),1);
  assert.equal(await page.evaluate(()=>document.querySelector("#game").getContext("webgl2").getError()),0);
+ // The optional live profiler must provide separate timing/count data without
+ // changing the game rules. SwiftShader is not a hardware GPU benchmark.
+ await page.goto(url+'/?profile=1');
+ await page.waitForFunction(()=>window.gameProfile&&window.gameProfile.peakInstances>0);
+ const profile=await page.evaluate(()=>window.gameProfile);
+ for(const key of ['frameMs','frameP95Ms','simulationMs','submissionMs','hostMs','peakInstances','dropped'])
+   assert.ok(Number.isFinite(profile[key])&&profile[key]>=0,key);
+ assert.equal(profile.dropped,0);
+ assert.equal(await page.evaluate(()=>window.experiment.remaining()),55);
+ console.log('PROFILE_BROWSER_SOFTWARE '+JSON.stringify(profile));
  assert.deepEqual(errors,[]);console.log("PASS WebGL 2, axis rollover, key aliases, motor audio gain, mute, multi-touch saw and destruction bot");
 }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}

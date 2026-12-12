@@ -173,6 +173,8 @@ int texture_width(){return SheetWidth;}
 int texture_height(){return SheetHeight;}
 int texture_layers(){return SheetLayers;}
 int instance_stride(){return sizeof(Instance)/sizeof(float);}
+int instance_capacity(){return Max*2;}
+int instance_dropped(){return gameInstance.getRenderer().droppedCount();}
 const void* instance_data(){return gameInstance.getRenderer().data();}
 int light_count(){return gameInstance.getRenderer().lightsSize();}
 const void* light_data(){return gameInstance.getRenderer().lightData();}

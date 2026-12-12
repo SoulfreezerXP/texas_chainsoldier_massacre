@@ -54,7 +54,6 @@ public:
         const auto& world=collision.world();
         const auto& o=pose();
         if(!intersects(world.objectBounds(id),target.view()))return;
-        if(!damaged())target.rect(o.position.x-2,o.position.y+2,28,28,0x151c17,.3f);
         for(int chunk=o.firstChunk;chunk<o.firstChunk+o.chunkCount;++chunk){
             const auto shape=world.chunks[chunk].layer2;
             for(int i=shape.first;i<shape.first+shape.count;++i){

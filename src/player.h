@@ -98,7 +98,6 @@ public:
     template<class Target>
     void draw(Target& renderer) const{
         const auto p=position();
-        renderer.rect(p.x-16,p.y-16,32,32,0x141c19,.45f);
         renderer.sprite(p,visualX,visualY,frame());
     }
 };

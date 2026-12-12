@@ -39,7 +39,7 @@ int main(){
     readOnlyPlayer.draw(sink);
     readOnlySaw.draw(sink);
     readOnlyPlayer.draw(sink);
-    assert(sink.sprites==2&&sink.rectangles==2&&sink.quads>0);
+    assert(sink.sprites==2&&sink.rectangles==0&&sink.quads>0);
     assert(player.position().x==position.x&&player.position().y==position.y);
     assert(player.animationPosition()==cursor&&saw.phase()==phase);
     game::WalkAnimation normal,slow;

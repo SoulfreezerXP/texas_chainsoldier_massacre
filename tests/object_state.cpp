@@ -62,6 +62,31 @@ int main(){
     assert(particles.size()==0&&particles.stainCount()==2);
     particles.stain(1200,670,10);assert(particles.stainCount()==3);
     particles.reset();assert(particles.size()==0&&particles.stainCount()==0);
+    // A stationary particle and its resulting mark have the same atlas region,
+    // pose and opacity at the ownership transition.
+    static game::Renderer landingRenderer;
+    particles.emit(1280,930,0,0,.001f,6,0xb12b36,game::ParticleKind::Blood);
+    landingRenderer.begin({1280,930});particles.draw(landingRenderer);
+    assert(landingRenderer.size()==1);
+    const auto airborne=static_cast<const game::Instance*>(landingRenderer.data())[0];
+    particles.update(.002f,collision);
+    landingRenderer.begin({1280,930});particles.drawStains(landingRenderer);
+    assert(landingRenderer.size()==1);
+    const auto grounded=static_cast<const game::Instance*>(landingRenderer.data())[0];
+    assert(airborne.layer==grounded.layer&&airborne.u==grounded.u&&airborne.v==grounded.v);
+    assert(airborne.fx==grounded.fx&&airborne.fy==grounded.fy&&airborne.a==grounded.a);
+    assert(std::abs(airborne.w-grounded.w)<.04f&&std::abs(airborne.h-grounded.h)<.04f);
+    particles.update(100,collision);
+    landingRenderer.begin({1280,930});particles.drawStains(landingRenderer);
+    assert(landingRenderer.size()==1);
+    assert(static_cast<const game::Instance*>(landingRenderer.data())[0].a<grounded.a);
+    particles.update(21,collision);
+    landingRenderer.begin({1280,930});particles.drawStains(landingRenderer);
+    assert(landingRenderer.size()==0);
+    // Expired marks are reclaimed by the amortized sweep.
+    for(int i=0;i<120;++i)particles.update(.01f,collision);
+    assert(particles.stainCount()==0);
+    particles.reset();
     // Separate marks keep their positions and sizes even in the same bucket.
     particles.stain(1280,1190,8);particles.stain(1285,1190,6);
     assert(particles.stainCount()==2);

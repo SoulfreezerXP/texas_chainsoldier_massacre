@@ -320,11 +320,13 @@ void step(float dt){
     for(int k=0;k<steps;++k){
         clockTime+=h;
         if(bot){
-            // Approach the third robot along its long axis with the slimmer blade.
+            // Aim before advancing through the third robot. The narrow bar
+            // cannot cover a complete robot during an arbitrary moving turn.
             if(botStage==0&&py<=760)++botStage;
             if(botStage==1&&px>=1400)++botStage;
-            if(botStage==2&&py<=500){bot=false;setMovement(0,0,0);result=removed==n&&dug>0?1:-1;}
-            if(bot)setMovement(botStage==1?1:0,botStage==1?0:-1,botStage==1?1:4);
+            if(botStage==2&&absolute(signedAngle(3*HalfPi-angle))<.0001)++botStage;
+            if(botStage==3&&py<=500){bot=false;setMovement(0,0,0);result=removed==n&&dug>0?1:-1;}
+            if(bot)setMovement(botStage==1?1:0,(botStage==0||botStage==3)?-1:0,botStage==1?1:4);
         }
         if(active()){
             chainPhase+=SawGeometry::ChainSpeed*h;

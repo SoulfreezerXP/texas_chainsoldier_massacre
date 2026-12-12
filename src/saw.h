@@ -9,6 +9,8 @@ class CutEffect {
     U rng=872341u;
     int removed=0,dug=0;
     float load=0,heat=0,burstCooldown=0;
+    struct Wave {float x=0,y=0,fx=0,fy=0,delay=0,scale=1;int pulses=0;};
+    Wave wave;
     float rnd(){rng^=rng<<13;rng^=rng>>17;rng^=rng<<5;return float(rng>>8)/16777216.f;}
     void emit(ParticleSystem& particles,double fx,double fy,float x,float y,U c,float size,
               ParticleKind kind,float speedScale=1){
@@ -17,14 +19,24 @@ class CutEffect {
                        .3f+rnd()*.85f,size,c,kind);
     }
 public:
-    void reset(){rng=872341u;removed=dug=0;load=heat=burstCooldown=0;}
+    void reset(){rng=872341u;removed=dug=0;load=heat=burstCooldown=0;wave={};}
     int robotCount() const{return removed;}
     int terrainCount() const{return dug;}
     float motorLoad() const{return load;}
-    void update(float dt){
+    void update(float dt,ParticleSystem& particles){
         load=max(0,load-dt*4);
         heat=max(0,heat-dt*2.5f);
         burstCooldown=max(0,burstCooldown-dt);
+        if(wave.pulses>0){
+            wave.delay-=dt;
+            if(wave.delay<=0){
+                const int amount=5+int(rnd()*12*wave.scale);
+                for(int k=0;k<amount;++k)
+                    emit(particles,wave.fx,wave.fy,wave.x,wave.y,0xb12b36,2+rnd()*4,
+                         ParticleKind::Blood,wave.scale*(.8f+rnd()*.6f));
+                --wave.pulses;wave.delay=.035f+rnd()*.11f;
+            }
+        }
     }
     void removedQuad(ParticleSystem& particles,double fx,double fy,int tag,
                      const CollisionQuad& q,const OrientedQuad& transformed){
@@ -35,8 +47,8 @@ public:
         }else if(tag==Robot){
             ++removed;heat=min(1,heat+.035f);
             // Put a decal at the actual contact even if the air-particle pool is full.
-            if(removed%4==1)particles.stain(x,y,8+rnd()*7);
-            const int drops=int(rnd()*4);
+            if(removed%12==1)particles.stain(x,y,5+rnd()*4);
+            const int drops=int(rnd()*5);
             for(int k=0;k<drops;++k)
                 emit(particles,fx,fy,x,y,0xb12b36,2+rnd()*4,ParticleKind::Blood);
             if(rnd()<.06f)
@@ -44,11 +56,9 @@ public:
             if(rnd()<.035f)
                 emit(particles,fx,fy,x,y,0xd2c3a2,5+rnd()*4,ParticleKind::Fragment);
             // Irregular, time-limited accents during sustained contact.
-            if(burstCooldown<=0&&heat>.3f&&rnd()<.055f){
-                burstCooldown=.24f+rnd()*.48f;
-                const int amount=12+int(rnd()*19);
-                for(int k=0;k<amount;++k)
-                    emit(particles,fx,fy,x,y,0xb12b36,3+rnd()*6,ParticleKind::Blood,1.8f+rnd()*1.1f);
+            if(wave.pulses==0&&burstCooldown<=0&&heat>.3f&&rnd()<.035f){
+                burstCooldown=.4f+rnd()*.6f;
+                wave={x,y,float(fx),float(fy),.02f+rnd()*.07f,1.2f+rnd()*1.1f,2+int(rnd()*3)};
             }
         }
     }
@@ -137,7 +147,7 @@ public:
     }
     void finishStep(float dt,bool bot){
         if(active(bot))cut();
-        effect.update(dt);
+        effect.update(dt,particles);
     }
     void cut(){
         world().visit(world().objectBounds(id),id,[&](int chunk){

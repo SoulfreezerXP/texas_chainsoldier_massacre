@@ -67,9 +67,11 @@ public:
             clockTime+=h;
             if(bot)updateBot();
             else scene.update(h);
+            const int before=saw.robotCount();
             saw.update(h,player.facingDirection(),player.turnReference(),bot);
             player.update(h,saw,active());
             saw.finishStep(h,bot);
+            if(saw.robotCount()!=before)scene.resolveDefeats(particles);
         }
         scene.updateBuilding(player.position());
         particles.update(dt,collision);

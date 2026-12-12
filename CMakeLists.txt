@@ -40,7 +40,7 @@ add_custom_command(
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/object_state.cpp" -o "${OBJECT_TEST}"
     DEPENDS tests/object_state.cpp src/player.h src/player_animation.h src/saw.h
         src/saw_geometry.h src/particle_system.h src/collision_handler.h src/collision_world.h
-        src/renderer.h src/game_types.h src/building_visual.h
+        src/renderer.h src/game_types.h src/building_visual.h src/scene.h src/enemy.h src/crowd_mask.h
     VERBATIM)
 add_custom_target(object_state_tests ALL DEPENDS "${OBJECT_TEST}")
 add_test(NAME object_state COMMAND "${OBJECT_TEST}")

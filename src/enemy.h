@@ -3,6 +3,7 @@
 #include "collision_handler.h"
 #include "player_animation.h"
 #include "crowd_mask.h"
+#include "particle_system.h"
 
 namespace game {
 // A short patrol, using the existing destructible humanoid shape.
@@ -15,13 +16,16 @@ class Enemy {
     double homeY=0,range=18;
     float speed=36;
     bool vertical=false,legacy=false;
-    int variant=0;
+    int variant=0,initialCells=0;
+    bool defeated=false;
+    // Provisional playtest threshold: collapse at one quarter remaining material.
+    static constexpr int DefeatDivisor=4;
     WalkAnimation animation;
 public:
     constexpr Enemy()=default;
     void attach(CollisionHandler& handler){collision=&handler;}
     int resetRegression(int x,int y,int facing){
-        legacy=true;vertical=false;range=18;speed=36;
+        legacy=true;defeated=false;vertical=false;range=18;speed=36;
         homeX=x-12;homeY=y-14;direction=facing;
         int cells=0;
         id=collision->world().addGridObject({homeX,double(y-14)},Robot,24,28,2,true,[&](int localX,int localY)->U{
@@ -43,7 +47,7 @@ public:
         return cells;
     }
     int reset(int x,int y,int type,int facing,bool walkVertical,float walkSpeed,double patrolRange){
-        legacy=false;homeX=x;homeY=y;variant=type;direction=facing;
+        legacy=false;defeated=false;homeX=x;homeY=y;variant=type;direction=facing;
         vertical=walkVertical;speed=walkSpeed;range=patrolRange;animation.reset();
         animation.update(float(type)*.035f,true,speed>0);
         constexpr U colors[]={0x747e54,0x596f88,0x986047,0x786080};
@@ -52,6 +56,7 @@ public:
             if(!(CrowdMask[variant][ly/2]&(1u<<(lx/2))))return 0;
             ++cells;return colors[variant];
         },{26,26});
+        initialCells=cells;
         if(id>=0)face();
         return cells;
     }
@@ -73,7 +78,8 @@ public:
         return {3,index*52,variant*52,52,52};
     }
     bool alive() const{
-        if(!valid())return false;
+        if(!valid()||defeated)return false;
+        if(!legacy)return true;
         if(!damaged())return true;
         const auto& w=collision->world();const auto& o=pose();
         for(int i=o.firstChunk;i<o.firstChunk+o.chunkCount;++i){
@@ -82,6 +88,29 @@ public:
         }
         return false;
     }
+    // Resolve gameplay defeat independently from the remaining collision pixels.
+    void resolveDefeat(ParticleSystem& particles){
+        if(legacy||!valid()||defeated||!damaged())return;
+        auto& world=collision->world();
+        const auto& o=pose();
+        int remaining=0;
+        for(int c=o.firstChunk;c<o.firstChunk+o.chunkCount;++c){
+            const auto shape=world.chunks[c].layer2;
+            for(int j=shape.first;j<shape.first+shape.count;++j)if(world.quads[j].alive)++remaining;
+        }
+        if(remaining*DefeatDivisor>initialCells)return;
+        defeated=true;
+        int fragments=0;
+        for(int c=o.firstChunk;c<o.firstChunk+o.chunkCount;++c)
+            world.remove(c,[](const OrientedQuad&){return true;},
+                [&](const CollisionQuad& q,const OrientedQuad& part){
+                    if(fragments++%4!=0)return;
+                    const float x=float(part.center.x),y=float(part.center.y);
+                    particles.emit(x,y,float((x-o.position.x)*5),float((y-o.position.y)*5),
+                        .35f,3,q.color,ParticleKind::Debris);
+                });
+        particles.stain(float(o.position.x),float(o.position.y),9);
+    }
     bool damaged() const{
         const auto& o=pose();
         for(int i=o.firstChunk;i<o.firstChunk+o.chunkCount;++i)
@@ -89,7 +118,7 @@ public:
         return false;
     }
     void update(float dt){
-        if(!valid()||damaged()||speed<=0)return;
+        if(!valid()||defeated||damaged()||speed<=0)return;
         const auto p=pose().position;
         const double d=direction*speed*dt;
         const WorldCoordinates next{p.x+(vertical?0:d),p.y+(vertical?d:0)};
@@ -104,7 +133,7 @@ public:
     }
     template<class Target>
     void draw(Target& target) const{
-        if(!valid())return;
+        if(!valid()||defeated)return;
         const auto& world=collision->world();
         const auto& o=pose();
         if(!intersects(world.objectBounds(id),target.view()))return;

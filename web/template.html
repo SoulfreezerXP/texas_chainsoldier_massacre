@@ -8,6 +8,7 @@ main{width:100%;height:100dvh;display:flex;flex-direction:column;align-items:cen
 canvas{display:block;width:100%;height:100%;background:#18212b;border:0;touch-action:none;image-rendering:auto}
 #status{position:absolute;top:6px;left:6px;max-width:calc(100% - 12px);padding:4px 7px;border-radius:4px;background:#131820a6;color:#eef6ff;font:12px/1.35 ui-monospace,monospace;white-space:pre-line;pointer-events:none}
 #objective{position:absolute;top:8px;left:36%;right:3%;text-align:center;pointer-events:none;color:#f4dfc3;text-shadow:1px 2px 3px #000;font:bold clamp(9px,1.9vw,20px)/1.1 Impact,Haettenschweiler,'Arial Narrow Bold',sans-serif;letter-spacing:.07em}#objective small{display:block;font:600 clamp(8px,1vw,12px)/1.3 system-ui,sans-serif;letter-spacing:.08em}#progress{height:clamp(7px,1.7vw,18px);margin:4px 0;background:#211a18;border:2px solid #aa8866;box-shadow:0 2px 8px #000a;overflow:hidden}#progressFill{height:100%;width:100%;background:linear-gradient(180deg,#c86e49,#a72e29 52%,#6a1e22);transition:width .12s linear}#objective.done{color:#ffe3a0}
+#victory{position:absolute;left:8%;right:8%;top:36%;text-align:center;pointer-events:none;color:#f7e6bd;background:#131820d9;border:1px solid #aa8866;padding:clamp(8px,2vw,24px);text-shadow:1px 2px 3px #000;font:bold clamp(14px,3vw,34px)/1.2 Impact,Haettenschweiler,'Arial Narrow Bold',sans-serif;letter-spacing:.04em}#victory small{display:block;font:600 clamp(10px,1.5vw,16px)/1.4 system-ui,sans-serif;margin-top:8px}
 p{flex:none;margin:2px 6px;color:#aab8c7;font-size:13px;text-align:center}
 #help{font-size:12px}
 .bar,.controls{flex:none;width:min(100%,960px);padding:4px 6px;display:flex;align-items:center;gap:8px}
@@ -24,7 +25,7 @@ button{background:#283746;color:#eef6ff;border:1px solid #536478;border-radius:8
 @media(max-width:480px){.controls{gap:4px}.movement{gap:3px}.controls button{min-width:42px;padding:6px}#saw{min-width:55px}.bar button{padding:5px 8px}#status{font-size:11px}}
 main:fullscreen{background:#131820}
 main:fullscreen #backend,main:fullscreen #help{display:none}
-</style><main><div class="stage"><div class="game-view"><canvas id="game" width="960" height="540" aria-label="Texas Chainsoldier Massacre prototype"></canvas><div id="status"></div><div id="objective"><div>TEXAS CHAINSOLDIER MASSACRE</div><small id="remaining">55 LEFT</small><div id="progress"><div id="progressFill"></div></div></div></div></div><p id="backend">Loading WebAssembly…</p><p id="help">Arrow keys / WASD · Hold Space or SAW to cut</p><div class="controls"><div class="movement"><button id="up" aria-label="Move up">↑</button><button id="left" aria-label="Move left">←</button><button id="down" aria-label="Move down">↓</button><button id="right" aria-label="Move right">→</button></div><button id="saw">SAW</button></div><div class="bar"><button id="fullscreen">Fullscreen</button><button id="reset">Reset</button><button id="bot">Bot test</button><button id="sound" aria-pressed="true">Sound: on</button></div></main><script>const WASM_BASE64="__WASM__";
+</style><main><div class="stage"><div class="game-view"><canvas id="game" width="960" height="540" aria-label="Texas Chainsoldier Massacre prototype"></canvas><div id="status"></div><div id="objective"><div>TEXAS CHAINSOLDIER MASSACRE</div><small id="remaining">55 LEFT</small><div id="progress"><div id="progressFill"></div></div></div><div id="victory" hidden>Alle Zombies bereinigt!<small>Herzlichen Glückwunsch!</small></div></div></div><p id="backend">Loading WebAssembly…</p><p id="help">Arrow keys / WASD · Hold Space or SAW to cut</p><div class="controls"><div class="movement"><button id="up" aria-label="Move up">↑</button><button id="left" aria-label="Move left">←</button><button id="down" aria-label="Move down">↓</button><button id="right" aria-label="Move right">→</button></div><button id="saw">SAW</button></div><div class="bar"><button id="fullscreen">Fullscreen</button><button id="reset">Reset</button><button id="bot">Bot test</button><button id="sound" aria-pressed="true">Sound: on</button></div></main><script>const WASM_BASE64="__WASM__";
 (async()=>{
 let c=document.querySelector('#game');const status=document.querySelector('#status'),botButton=document.querySelector('#bot'),soundButton=document.querySelector('#sound');
 try {
@@ -197,7 +198,7 @@ document.querySelector('#fullscreen').onclick=async()=>{try{if(document.fullscre
 // Keep the 960 x 540 drawing buffer fixed; CSS scales the finished frame.
 let accumulator=0;
 let fpsStart=null,fpsFrames=0,fpsLabel='--',lastRemaining=-1,lastTotal=-1;
-const objective=document.querySelector('#objective'),remainingLabel=document.querySelector('#remaining'),progressFill=document.querySelector('#progressFill');
+const objective=document.querySelector('#objective'),remainingLabel=document.querySelector('#remaining'),progressFill=document.querySelector('#progressFill'),victory=document.querySelector('#victory');
 function frame(t){
     const dt=last?Math.min(.1,(t-last)/1000):0;last=t;
     // Measure rendered animation frames in real wall-clock time, not clamped simulation time.
@@ -211,7 +212,7 @@ function frame(t){
     updateAudio();draw(e.render());
     botButton.disabled=!!e.running_bot();
     const left=e.remaining(),total=e.inhabitants();
-    if(left!==lastRemaining||total!==lastTotal){remainingLabel.textContent=left?left+' / '+total+' LEFT':'LEVEL COMPLETE';progressFill.style.width=(total?100*left/total:0)+'%';objective.classList.toggle('done',left===0);lastRemaining=left;lastTotal=total;}
+    if(left!==lastRemaining||total!==lastTotal){remainingLabel.textContent=left?left+' / '+total+' LEFT':'LEVEL COMPLETE';progressFill.style.width=(total?100*left/total:0)+'%';objective.classList.toggle('done',left===0);victory.hidden=left!==0;lastRemaining=left;lastTotal=total;}
     const label=fpsLabel+' FPS\n'+e.inhabitants()+' inhabitants\nMovement + saw\n'+e.cut_count()+'/'+e.count()+' pixels\n'+e.particle_count()+' particles / '+e.stain_count()+' decals\n'+e.terrain_cut_count()+' wall/furniture cells'+(mode==='WebGL 2'?'\n1 draw call':'')+(e.bot_result()===1?'\nBot test passed':e.bot_result()===-1?'\nBot test failed':'');
     if(label!==previous){status.textContent=label;previous=label;}
     requestAnimationFrame(frame);

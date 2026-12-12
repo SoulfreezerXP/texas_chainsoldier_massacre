@@ -67,6 +67,7 @@ public:
         }
     }
     void update(float dt){for(int i=0;i<enemyCount;++i)enemies[i].update(dt);}
+    void resolveDefeats(ParticleSystem& particles){for(int i=0;i<enemyCount;++i)enemies[i].resolveDefeat(particles);}
     void updateBuilding(WorldCoordinates position){building.update(position);}
     bool roofVisible() const{return building.roofVisible();}
     template<class Target>

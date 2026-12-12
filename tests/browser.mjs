@@ -107,7 +107,11 @@ try{
  await mobile.close();
  // Existing destruction bot is still available through the regression-test API.
  const result=await page.evaluate(()=>{const e=window.experiment;e.set_saw_enabled(1);e.start_bot();for(let i=0;i<20000&&e.running_bot();++i)e.step(1/60);return e.bot_result();});
- assert.equal(result,1);await page.locator("#reset").click();
+ assert.equal(result,1);
+ await page.waitForFunction(()=>!document.querySelector("#victory").hidden);
+ assert.match(await page.locator("#victory").textContent(),/Herzlichen Glückwunsch/);
+ await page.locator("#reset").click();
+ await page.waitForFunction(()=>document.querySelector("#victory").hidden);
  assert.equal(await page.evaluate(()=>window.experiment.saw_enabled()),1);
  assert.equal(await page.evaluate(()=>document.querySelector("#game").getContext("webgl2").getError()),0);
  assert.deepEqual(errors,[]);console.log("PASS WebGL 2, axis rollover, key aliases, motor audio gain, mute, multi-touch saw and destruction bot");

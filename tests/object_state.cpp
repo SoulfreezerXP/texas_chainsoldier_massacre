@@ -1,5 +1,6 @@
 #include "../src/player.h"
 #include "../src/building_visual.h"
+#include "../src/scene.h"
 #include <cassert>
 #include <cmath>
 #include <initializer_list>
@@ -61,6 +62,40 @@ int main(){
     assert(particles.size()==0&&particles.stainCount()==2);
     particles.stain(1200,670,10);assert(particles.stainCount()==3);
     particles.reset();assert(particles.size()==0&&particles.stainCount()==0);
+    // Separate marks keep their positions and sizes even in the same bucket.
+    particles.stain(1280,1190,8);particles.stain(1285,1190,6);
+    assert(particles.stainCount()==2);
+    particles.reset();
+    // Test actual normal-play defeat rule on all 55 actors, including cleanup.
+    collision.reset();
+    static game::Scene scene(collision);scene.reset();
+    assert(scene.remaining()==55);
+    auto& world=collision.world();
+    for(int id=0;id<world.objectCount;++id){
+        const auto& object=world.objects[id];if(object.tag!=game::Robot)continue;
+        int retained=0;
+        for(int c=object.firstChunk;c<object.firstChunk+object.chunkCount;++c)
+            world.remove(c,[&](const collision::OrientedQuad&){return true;},
+                [](const collision::CollisionQuad&,const collision::OrientedQuad&){});
+        // Leave one surviving fine cell to exercise the invisible-remnant case.
+        for(int c=object.firstChunk;c<object.firstChunk+object.chunkCount&&retained==0;++c){
+            const auto shape=world.chunks[c].layer2;
+            if(shape.count){world.quads[shape.first].alive=true;retained=1;}
+        }
+        assert(retained==1);
+    }
+    scene.resolveDefeats(particles);
+    assert(scene.remaining()==0);
+    for(int id=0;id<world.objectCount;++id){
+        const auto& object=world.objects[id];if(object.tag!=game::Robot)continue;
+        for(int c=object.firstChunk;c<object.firstChunk+object.chunkCount;++c){
+            const auto shape=world.activeShape(c);
+            for(int j=shape.first;j<shape.first+shape.count;++j)assert(!world.quads[j].alive);
+        }
+    }
+    scene.resolveDefeats(particles);assert(scene.remaining()==0);
+    collision.reset();scene.reset();assert(scene.remaining()==55);
+    particles.reset();
     game::WalkAnimation normal,slow;
     for(int i=0;i<12;++i){
         normal.update(game::FixedDt,true,true);

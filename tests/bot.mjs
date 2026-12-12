@@ -182,9 +182,19 @@ game.press(1);advance(.05);game.press(0);
 assert.ok(game.terrain_cut_count()>0,"East slit cut");
 assert.equal(game.terrain_at(252,225),0,"East slit upper edge");
 assert.equal(game.terrain_at(252,235),1,"East slit adjacent wall remains");
+const shallowEastCut=game.terrain_cut_count();
+// The rounded nose has not yet passed the far edge of this wall.
+// A shallow cut is narrower at that edge than the old rectangular tool.
+travel(2,10);game.move(1);advance(.25);
+assert.ok(game.player_x()<=1016+bodyHalfExtent,"Offset body is stopped by rounded shallow slit");
+assert.equal(game.terrain_cut_count(),shallowEastCut,"Motor off: no extra widening");
+// Finish the cut with the full-width bar before traversing it offset.
+game.reset();travel(3,320);travel(4,270);game.move(1);game.move(0);advance(.3);
+game.press(1);travel(1,12);game.press(0);
+assert.ok(game.terrain_cut_count()>shallowEastCut,"Deeper cut widens the far edge");
 const eastCut=game.terrain_cut_count();
 travel(2,10);game.move(1);advance(.25);
-assert.ok(game.player_x()>1016+bodyHalfExtent,"Offset body passes east slit");
+assert.ok(game.player_x()>1016+bodyHalfExtent,"Offset body passes fully cut east slit");
 assert.equal(game.terrain_cut_count(),eastCut,"Motor off: no extra widening");
 console.log("PASS forgiving straight slits on both axes with motor off");
 for(const dt of [1/120,1/60,1/30,.035]){

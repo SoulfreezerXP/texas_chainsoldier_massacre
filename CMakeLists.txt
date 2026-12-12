@@ -13,7 +13,7 @@ add_custom_command(
         -Wl,--no-entry -Wl,--export-all -Wl,--allow-undefined -Wl,--strip-all
         "${CMAKE_CURRENT_SOURCE_DIR}/src/experiment.cpp" -o "${WASM_FILE}"
     DEPENDS src/experiment.cpp src/collision_world.h src/saw_geometry.h
-        src/game_types.h src/renderer.h src/collision_handler.h src/particle_system.h src/saw.h src/player.h src/scene.h
+        src/game_types.h src/renderer.h src/player_animation.h src/collision_handler.h src/particle_system.h src/saw.h src/player.h src/scene.h
     VERBATIM)
 add_custom_command(
     OUTPUT "${HTML_FILE}"

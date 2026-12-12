@@ -3,34 +3,9 @@
 #include "game_types.h"
 
 namespace game {
-// All layers have equal dimensions. Image references are integer pixel regions.
-constexpr int FrameSize=52,SheetColumns=4,SheetRows=2;
-constexpr int SheetWidth=FrameSize*SheetColumns,SheetHeight=FrameSize*SheetRows;
-constexpr int SheetLayers=2,WalkFrames=8,WalkTicks=32;
+// Texture array resource dimensions; no object-specific animation data.
+constexpr int SheetWidth=208,SheetHeight=104,SheetLayers=2;
 struct SpriteFrame { int layer,x,y,width,height; };
-constexpr SpriteFrame IdleFrame{0,0,0,FrameSize,FrameSize};
-constexpr SpriteFrame walkFrame(int index) {
-    return {1,(index%SheetColumns)*FrameSize,(index/SheetColumns)*FrameSize,FrameSize,FrameSize};
-}
-// Shared immutable sequence. Repeat references, not image pixels.
-struct WalkSequence {
-    unsigned short frames[WalkTicks]{};
-    constexpr WalkSequence() {
-        for(int i=0;i<WalkTicks;++i) frames[i]=static_cast<unsigned short>(i/4);
-    }
-};
-inline constexpr WalkSequence walkSequence{};
-
-class WalkAnimation {
-    int cursor=0;
-public:
-    void reset(){cursor=0;}
-    void advance(){if(++cursor==WalkTicks)cursor=0;}
-    int index() const{return cursor;}
-    SpriteFrame frame(bool walking) const {
-        return walking?walkFrame(walkSequence.frames[cursor]):IdleFrame;
-    }
-};
 
 // One CPU submission buffer; the browser owns the actual GPU resource.
 struct Instance {

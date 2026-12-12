@@ -1,6 +1,7 @@
 #pragma once
 
 #include "saw.h"
+#include "player_animation.h"
 
 namespace game {
 class Player {

@@ -320,8 +320,9 @@ void step(float dt){
     for(int k=0;k<steps;++k){
         clockTime+=h;
         if(bot){
-            if(botStage==0&&py<=700)++botStage;
-            if(botStage==1&&px>=1460)++botStage;
+            // Approach the third robot along its long axis with the slimmer blade.
+            if(botStage==0&&py<=760)++botStage;
+            if(botStage==1&&px>=1400)++botStage;
             if(botStage==2&&py<=500){bot=false;setMovement(0,0,0);result=removed==n&&dug>0?1:-1;}
             if(bot)setMovement(botStage==1?1:0,botStage==1?0:-1,botStage==1?1:4);
         }

@@ -22,7 +22,7 @@ public:
         for(int i=0;i<np;++i){
             auto p=parts[i];p.x+=p.vx*dt;p.y+=p.vy*dt;
             const float drag=max(0,1-dt*3);p.vx*=drag;p.vy*=drag;p.life-=dt;
-            if(collision.materialAt(p.x,p.y)){p.x-=p.vx*dt;p.y-=p.vy*dt;p.vx=p.vy=0;}
+            if(collision.tagAt(p.x,p.y,isTerrain,Steel)){p.x-=p.vx*dt;p.y-=p.vy*dt;p.vx=p.vy=0;}
             if(p.life<=0){if(p.oil&&ns<Max)stains[ns++]={p.x,p.y,p.size*2,p.color};}
             else parts[next++]=p;
         }

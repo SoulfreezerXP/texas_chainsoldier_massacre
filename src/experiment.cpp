@@ -94,7 +94,9 @@ public:
     }
 };
 // No process-global gameplay fields; one explicitly owned game instance.
-static Game gameInstance;
+// The freestanding reactor has no host-managed C++ startup routine.
+// Require constant initialization, including the references to owned subsystems.
+static constinit Game gameInstance{};
 } // namespace game
 
 using namespace game;
@@ -120,7 +122,7 @@ int bot_result(){return gameInstance.botResult();}
 int move_direction(){return gameInstance.getPlayer().moveDirection();}
 int facing_direction(){return gameInstance.getPlayer().facingDirection();}
 float saw_angle(){return float(gameInstance.getSaw().pose().rotation);}
-int terrain_at(int x,int y){return gameInstance.getCollision().materialAt(double(x)*TerrainUnit+TerrainUnit*.5,double(y)*TerrainUnit+TerrainUnit*.5);}
+int terrain_at(int x,int y){return gameInstance.getCollision().tagAt(double(x)*TerrainUnit+TerrainUnit*.5,double(y)*TerrainUnit+TerrainUnit*.5,isTerrain,Steel);}
 int collision_storage_ok(){return !gameInstance.getCollision().world().failed;}
 int collision_object_count(){return gameInstance.getCollision().world().objectCount;}
 int collision_chunk_count(){return gameInstance.getCollision().world().chunkCount;}

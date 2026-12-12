@@ -7,8 +7,8 @@ namespace game {
 class CollisionHandler {
     CollisionWorld geometry{};
 public:
-    CollisionWorld& world(){return geometry;}
-    const CollisionWorld& world() const{return geometry;}
+    constexpr CollisionWorld& world(){return geometry;}
+    constexpr const CollisionWorld& world() const{return geometry;}
     void reset(){geometry.clear();}
     template<class Blocks>
     bool tryMove(int id,WorldCoordinates target,Bounds limits,Blocks blocks) {
@@ -23,12 +23,13 @@ public:
         if(blocked)geometry.setPose(id,old.position,old.rotation,old.cosine,old.sine);
         return !blocked;
     }
-    int materialAt(double x,double y) {
-        if(x<0||y<0||x>=WorldWidth||y>=WorldHeight)return Steel;
+    template<class Filter>
+    int tagAt(double x,double y,Filter filter,int outsideTag) {
+        if(x<0||y<0||x>=WorldWidth||y>=WorldHeight)return outsideTag;
         int result=0;
         geometry.visit({x,y,x,y},-1,[&](int chunk){
             const int tag=geometry.objects[geometry.chunks[chunk].objectId].tag;
-            if(!isTerrain(tag)||!geometry.contains(chunk,{x,y}))return false;
+            if(!filter(tag)||!geometry.contains(chunk,{x,y}))return false;
             result=tag;return true;
         });
         return result;

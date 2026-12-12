@@ -21,7 +21,7 @@ assert.equal(game.collision_storage_ok(),1);
 assert.equal(game.player_object_width(),52);
 assert.equal(game.player_object_height(),52);
 assert.equal(game.player_chunk_count(),4);
-assert.ok(game.collision_object_count()>10);
+assert.ok(game.collision_object_count()>10,"Expected full level after reset; object count: "+game.collision_object_count());
 assert.ok(game.collision_chunk_count()>game.collision_object_count());
 assert.equal(game.fine_chunk_count(),0,"All chunks start coarse");
 assert.ok(game.saw_quad_count()>2&&game.saw_quad_count()<58,"Merged rounded saw shape");

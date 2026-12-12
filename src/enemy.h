@@ -104,12 +104,13 @@ public:
         for(int c=o.firstChunk;c<o.firstChunk+o.chunkCount;++c)
             world.remove(c,[](const OrientedQuad&){return true;},
                 [&](const CollisionQuad& q,const OrientedQuad& part){
-                    if(fragments++%4!=0)return;
+                    const int fragment=fragments++;
+                    if(fragment%3!=0)return;
                     const float x=float(part.center.x),y=float(part.center.y);
                     particles.emit(x,y,float((x-o.position.x)*5),float((y-o.position.y)*5),
-                        .35f,3,q.color,ParticleKind::Debris);
+                        .45f+float(fragment%4)*.08f,4+float(fragment%5),q.color,ParticleKind::Debris);
                 });
-        particles.stain(float(o.position.x),float(o.position.y),9);
+        particles.stain(float(o.position.x),float(o.position.y),18);
     }
     bool damaged() const{
         const auto& o=pose();

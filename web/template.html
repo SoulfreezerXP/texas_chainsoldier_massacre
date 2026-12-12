@@ -79,7 +79,7 @@ music.loop=true;music.preload='none';music.volume=.35;
 function startMusic(){if(soundEnabled&&!document.hidden&&music.paused)music.play().catch(()=>{});}
 window.addEventListener('keydown',startMusic);
 window.addEventListener('pointerdown',startMusic);
-let lastCutCount=0,lastCutSound=-1;
+let lastCutCount=0,lastCutSound=-1,lastPulseCount=0,lastAudioRemaining=0,pendingImpact=0,pendingPulse=false,pendingDefeat=false;
 function initAudio(){
     if(!soundEnabled)return;
     try{
@@ -105,17 +105,25 @@ function initAudio(){
             motor.connect(motorGain).connect(filter);sub.connect(subGain).connect(filter);
             noise.connect(chainFilter).connect(noiseGain).connect(filter);
             filter.connect(master).connect(ctx.destination);cutBus.connect(ctx.destination);
-            // Short reusable procedural impact sound, separate from the motor.
-            const impact=ctx.createBuffer(1,Math.floor(ctx.sampleRate*.19),ctx.sampleRate);
-            const samples=impact.getChannelData(0);let smooth=0;
-            for(let i=0;i<samples.length;i++){
-                const t=i/ctx.sampleRate,n=Math.random()*2-1;
-                smooth=.68*smooth+.32*n;
-                samples[i]=(smooth*.65+Math.sin(2*Math.PI*(170*t-210*t*t))*.23)
-                    *Math.min(1,t/.004)*Math.exp(-t*24);
+            // Reusable stylized impact variations. Preserve the existing
+            // short pop, adding heavier low tones for accented pulses.
+            const impacts=[];
+            for(const profile of [0,1,2]){
+                const duration=[.19,.24,.31][profile];
+                const impact=ctx.createBuffer(1,Math.floor(ctx.sampleRate*duration),ctx.sampleRate);
+                const samples=impact.getChannelData(0);let smooth=0;
+                for(let i=0;i<samples.length;i++){
+                    const t=i/ctx.sampleRate,n=Math.random()*2-1;
+                    smooth=.68*smooth+.32*n;
+                    const f=[170,125,94][profile];
+                    const thump=Math.sin(2*Math.PI*(f*t-f*1.1*t*t))*(.23+profile*.11);
+                    const noise=smooth*.65;
+                    samples[i]=(noise+thump)*Math.min(1,t/.004)*Math.exp(-t*(24-profile*5));
+                }
+                impacts.push(impact);
             }
             motor.start();sub.start();noise.start();
-            audio={ctx,master,filter,motor,sub,noiseGain,impact,cutBus};
+            audio={ctx,master,filter,motor,sub,noiseGain,impacts,cutBus};
         }
         audio.ctx.resume().catch(()=>{});
     }catch(err){
@@ -124,9 +132,18 @@ function initAudio(){
     }
 }
 function updateAudio(){
-    const cuts=e.cut_count(),delta=Math.max(0,cuts-lastCutCount);lastCutCount=cuts;
+    const cuts=e.cut_count(),pulses=e.effect_pulse_count(),remaining=e.remaining();
+    if(cuts<lastCutCount||pulses<lastPulseCount||remaining>lastAudioRemaining){
+        pendingImpact=0;pendingPulse=pendingDefeat=false;
+    }
+    if(soundEnabled){
+        pendingImpact=Math.min(100,pendingImpact+Math.max(0,cuts-lastCutCount));
+        pendingPulse ||= pulses>lastPulseCount;
+        pendingDefeat ||= remaining<lastAudioRemaining;
+    }else{pendingImpact=0;pendingPulse=pendingDefeat=false;}
+    lastCutCount=cuts;lastPulseCount=pulses;lastAudioRemaining=remaining;
     if(!audio)return;
-    const {ctx,master,filter,motor,sub,noiseGain,impact,cutBus}=audio,t=ctx.currentTime;
+    const {ctx,master,filter,motor,sub,noiseGain,impacts,cutBus}=audio,t=ctx.currentTime;
     const load=e.motor_load(),active=soundEnabled&&e.active();
     const f=115-37*load+2.6*Math.sin(e.time_value()*29)+1.3*Math.sin(e.time_value()*71);
     master.gain.setTargetAtTime(active ? .13-.035*load : 0,t,.025);
@@ -135,12 +152,14 @@ function updateAudio(){
     filter.frequency.setTargetAtTime(1450-530*load,t,.035);
     noiseGain.gain.setTargetAtTime(.10+.25*load,t,.03);
     cutBus.gain.setTargetAtTime(soundEnabled?1:0,t,.015);
-    if(active&&delta&&t-lastCutSound>=.085&&ctx.state==='running'){
+    if(soundEnabled&&(pendingImpact||pendingPulse||pendingDefeat)&&t-lastCutSound>=.075&&ctx.state==='running'){
         lastCutSound=t;
+        const profile=pendingDefeat?2:pendingPulse||pendingImpact>25?1:0;
         const hit=ctx.createBufferSource(),gain=ctx.createGain();
-        hit.buffer=impact;hit.playbackRate.value=.78+Math.random()*.48;
-        gain.gain.value=Math.min(.32,.08+delta*.007);
+        hit.buffer=impacts[profile];hit.playbackRate.value=.84+Math.random()*.36;
+        gain.gain.value=Math.min(.34,.10+pendingImpact*.005+profile*.055);
         hit.connect(gain).connect(cutBus);hit.onended=()=>{hit.disconnect();gain.disconnect();};
+        pendingImpact=0;pendingPulse=pendingDefeat=false;
         hit.start();
     }
 }
@@ -170,7 +189,7 @@ function applyCommands(){
     commands.length=0;
 }
 function clearInput(){commands.length=0;heldKeys.clear();syncInput();}
-function reset(){clearInput();e.reset();e.set_saw_enabled(1);lastCutCount=0;lastCutSound=-1;}
+function reset(){clearInput();e.reset();e.set_saw_enabled(1);lastCutCount=0;lastPulseCount=0;lastAudioRemaining=e.remaining();lastCutSound=-1;pendingImpact=0;pendingPulse=pendingDefeat=false;}
 function bindHold(id,value){
     const button=document.querySelector('#'+id);
     button.addEventListener('pointerdown',ev=>{

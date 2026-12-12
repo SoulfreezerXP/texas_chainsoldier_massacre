@@ -127,6 +127,7 @@ int inhabitants(){return gameInstance.getScene().inhabitants();}
 int remaining(){return gameInstance.getScene().remaining();}
 int level_complete(){return gameInstance.getScene().remaining()==0;}
 int cut_count(){return gameInstance.getSaw().robotCount();}
+int effect_pulse_count(){return gameInstance.getSaw().pulseCount();}
 int terrain_cut_count(){return gameInstance.getSaw().terrainCount();}
 int bot_result(){return gameInstance.botResult();}
 int move_direction(){return gameInstance.getPlayer().moveDirection();}

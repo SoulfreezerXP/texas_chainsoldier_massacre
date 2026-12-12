@@ -9,6 +9,7 @@ enum class ParticleKind { Debris, Blood, Fragment };
 // Both moving particles and persistent marks use the same authored liquid
 // texture and oriented world-space footprint. Landing changes ownership,
 // not appearance.
+inline constexpr float BloodOpacity=.92f;
 inline SpriteFrame bloodFrame(int variant){return {4,256+64*variant,112,64,64};}
 struct BloodMark {
     float x,y,halfWidth,halfHeight,fx,fy;
@@ -81,7 +82,7 @@ public:
             const auto& cell=cells[y][x];
             for(int i=0;i<cell.used;++i){
                 const auto& m=cell.marks[i];
-                const float alpha=.82f*clamp((Life-(clock-m.born))/Fade,0,1);
+                const float alpha=BloodOpacity*clamp((Life-(clock-m.born))/Fade,0,1);
                 if(alpha>0)m.image.draw(renderer,alpha);
             }
         }
@@ -105,8 +106,8 @@ class ParticleSystem {
         // Decelerate and broaden gradually during the last quarter second;
         // a settled particle is visually identical to its ground mark.
         const float settle=clamp(1-p.life/.28f,0,1);
-        const float h=p.size*.5f*(1+1.25f*settle);
-        const float w=h*(1+float(minimum(2,speed/120))*(1-settle));
+        const float h=p.size*.5f*(1+1.5f*settle);
+        const float w=h*(1+float(minimum(2.4,speed/120))*(1-settle));
         return {p.x,p.y,w,h,p.fx,p.fy,p.variant};
     }
 public:
@@ -154,7 +155,7 @@ public:
     void draw(Target& renderer) const {
         for(int i=0;i<np;++i){
             const auto& p=parts[i];
-            if(p.kind==ParticleKind::Blood){bloodPose(p).draw(renderer,.82f);continue;}
+            if(p.kind==ParticleKind::Blood){bloodPose(p).draw(renderer,BloodOpacity);continue;}
             const float alpha=min(1,p.life*3);
             if(p.kind==ParticleKind::Debris){renderer.rect(p.x,p.y,p.size,p.size,p.color,alpha);continue;}
             renderer.texturedQuad({{p.x,p.y},p.fx,p.fy,p.size*.8,p.size*.5},

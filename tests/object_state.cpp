@@ -91,6 +91,22 @@ int main(){
     particles.stain(1280,1190,8);particles.stain(1285,1190,6);
     assert(particles.stainCount()==2);
     particles.reset();
+    // Effect emission is bounded, pulses advance in simulation time, and
+    // reset clears every pending wave. A dense cut leaves visible marks.
+    game::CutEffect effect;
+    const collision::CollisionQuad effectCell{0,0,2,2,0x747e54,true};
+    const auto effectPose=collision::axisAligned(1279,929,2,2);
+    for(int i=0;i<500;++i)
+        effect.removedQuad(particles,1,0,game::Robot,14,effectCell,effectPose);
+    assert(effect.robotCount()==500&&particles.size()>1000&&particles.size()<=3000);
+    assert(particles.stainCount()>0);
+    assert(effect.pulseCount()==0);
+    for(int i=0;i<180;++i){effect.update(game::FixedDt,particles);particles.update(game::FixedDt,collision);}
+    assert(effect.pulseCount()>=2&&effect.pulseCount()<=4);
+    assert(particles.size()<=3000&&particles.stainCount()>10);
+    effect.reset();particles.reset();
+    for(int i=0;i<180;++i)effect.update(game::FixedDt,particles);
+    assert(effect.pulseCount()==0&&particles.size()==0);
     // Test actual normal-play defeat rule on all 55 actors, including cleanup.
     collision.reset();
     static game::Scene scene(collision);scene.reset();

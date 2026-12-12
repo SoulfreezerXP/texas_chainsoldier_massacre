@@ -7,38 +7,47 @@ namespace game {
 // Saw-specific effect policy; particles outlive their emitter.
 class CutEffect {
     U rng=872341u;
-    int removed=0,dug=0;
+    int removed=0,dug=0,pulses=0;
     float load=0,heat=0,burstCooldown=0;
-    struct Wave {float x=0,y=0,fx=0,fy=0,delay=0,scale=1;int pulses=0;};
-    Wave wave;
+    struct Wave {float x=0,y=0,fx=0,fy=0,delay=0,scale=1;int remaining=0;};
+    Wave waves[4]{};
     float rnd(){rng^=rng<<13;rng^=rng>>17;rng^=rng<<5;return float(rng>>8)/16777216.f;}
+    // Stable variation between targets, independent of how their cells are cut.
+    static float intensity(int objectId){
+        const U key=U(objectId+1)*2654435761u;
+        return .72f+float((key>>28)&7u)*.145f;
+    }
     void emit(ParticleSystem& particles,double fx,double fy,float x,float y,U c,float size,
               ParticleKind kind,float speedScale=1){
-        const float a=rnd()*6.2831853f,speed=(40+rnd()*170)*speedScale;
+        const float a=rnd()*6.2831853f,speed=(45+rnd()*175)*speedScale;
         particles.emit(x,y,float(cosine(a)*speed+fx*50),float(sine(a)*speed+fy*50),
-                       .3f+rnd()*.85f,size,c,kind);
+                       .35f+rnd()*.95f,size,c,kind);
     }
 public:
-    void reset(){rng=872341u;removed=dug=0;load=heat=burstCooldown=0;wave={};}
+    void reset(){rng=872341u;removed=dug=pulses=0;load=heat=burstCooldown=0;for(auto& wave:waves)wave={};}
     int robotCount() const{return removed;}
     int terrainCount() const{return dug;}
+    int pulseCount() const{return pulses;}
     float motorLoad() const{return load;}
     void update(float dt,ParticleSystem& particles){
         load=max(0,load-dt*4);
         heat=max(0,heat-dt*2.5f);
         burstCooldown=max(0,burstCooldown-dt);
-        if(wave.pulses>0){
+        for(auto& wave:waves){
+            if(wave.remaining<=0)continue;
             wave.delay-=dt;
-            if(wave.delay<=0){
-                const int amount=5+int(rnd()*12*wave.scale);
-                for(int k=0;k<amount;++k)
-                    emit(particles,wave.fx,wave.fy,wave.x,wave.y,0xb12b36,2+rnd()*4,
-                         ParticleKind::Blood,wave.scale*(.8f+rnd()*.6f));
-                --wave.pulses;wave.delay=.035f+rnd()*.11f;
+            if(wave.delay>0)continue;
+            ++pulses;
+            const int amount=9+int((4+rnd()*8)*wave.scale);
+            for(int k=0;k<amount;++k){
+                const float size=(3+rnd()*5)*(.85f+wave.scale*.12f);
+                emit(particles,wave.fx,wave.fy,wave.x,wave.y,0xb12b36,size,
+                     ParticleKind::Blood,wave.scale*(.65f+rnd()*.6f));
             }
+            --wave.remaining;wave.delay=.045f+rnd()*.13f;
         }
     }
-    void removedQuad(ParticleSystem& particles,double fx,double fy,int tag,
+    void removedQuad(ParticleSystem& particles,double fx,double fy,int tag,int objectId,
                      const CollisionQuad& q,const OrientedQuad& transformed){
         load=1;
         const float x=float(transformed.center.x),y=float(transformed.center.y);
@@ -46,19 +55,29 @@ public:
             ++dug;emit(particles,fx,fy,x,y,tag==Wood?0xb18a61:0x9a7049,2+rnd()*3,ParticleKind::Debris);
         }else if(tag==Robot){
             ++removed;heat=min(1,heat+.035f);
-            // Put a decal at the actual contact even if the air-particle pool is full.
-            if(removed%12==1)particles.stain(x,y,5+rnd()*4);
-            const int drops=int(rnd()*5);
+            const float strength=intensity(objectId);
+            // Deposit the same small liquid artwork at contact points even if
+            // the bounded transient pool is exhausted.
+            if(removed%6==1)particles.stain(x,y,(9+rnd()*10)*strength);
+            const int drops=2+int((2+rnd()*3)*strength);
             for(int k=0;k<drops;++k)
-                emit(particles,fx,fy,x,y,0xb12b36,2+rnd()*4,ParticleKind::Blood);
-            if(rnd()<.06f)
-                emit(particles,fx,fy,x,y,q.color,3+rnd()*4,ParticleKind::Debris);
-            if(rnd()<.035f)
-                emit(particles,fx,fy,x,y,0xd2c3a2,5+rnd()*4,ParticleKind::Fragment);
-            // Irregular, time-limited accents during sustained contact.
-            if(wave.pulses==0&&burstCooldown<=0&&heat>.3f&&rnd()<.035f){
-                burstCooldown=.4f+rnd()*.6f;
-                wave={x,y,float(fx),float(fy),.02f+rnd()*.07f,1.2f+rnd()*1.1f,2+int(rnd()*3)};
+                emit(particles,fx,fy,x,y,0xb12b36,(3+rnd()*5)*(.7f+.35f*strength),
+                     ParticleKind::Blood,.8f+rnd()*.55f*strength);
+            if(rnd()<.085f)
+                emit(particles,fx,fy,x,y,q.color,4+rnd()*5,ParticleKind::Debris,1.1f);
+            if(rnd()<.04f)
+                emit(particles,fx,fy,x,y,0xd2c3a2,6+rnd()*6,ParticleKind::Fragment,1.1f);
+            // Up to four independent timed accents, with occasional stronger
+            // profiles. Simulation time, not render frames, schedules them.
+            if(burstCooldown<=0&&heat>.3f&&rnd()<.06f){
+                for(auto& wave:waves){
+                    if(wave.remaining>0)continue;
+                    const float scale=rnd()<.13f?2.7f+rnd()*1.3f:1.15f+rnd()*1.15f;
+                    wave={x,y,float(fx),float(fy),.02f+rnd()*.09f,scale,
+                          2+int(rnd()*3)};
+                    burstCooldown=.12f+rnd()*.23f;
+                    break;
+                }
             }
         }
     }
@@ -86,8 +105,8 @@ class Saw {
         while(delta< -Pi)delta+=2*Pi;
         return delta;
     }
-    void onRemoved(int tag,const CollisionQuad& q,const OrientedQuad& transformed){
-        effect.removedQuad(particles,pose().cosine,pose().sine,tag,q,transformed);
+    void onRemoved(int tag,int objectId,const CollisionQuad& q,const OrientedQuad& transformed){
+        effect.removedQuad(particles,pose().cosine,pose().sine,tag,objectId,q,transformed);
     }
     void rotate(float dt,int facing,int referenceDirection,bool cutting){
         const float target=(facing-1)*HalfPi;
@@ -133,6 +152,7 @@ public:
     double phase() const{return chainPhase;}
     int robotCount() const{return effect.robotCount();}
     int terrainCount() const{return effect.terrainCount();}
+    int pulseCount() const{return effect.pulseCount();}
     float motorLoad() const{return effect.motorLoad();}
     bool aimedNorth() const{return absolute(signedAngle(3*HalfPi-pose().rotation))<.0001;}
     void update(float dt,int facing,int reference,bool bot){
@@ -154,7 +174,7 @@ public:
             const int tag=world().objects[world().chunks[chunk].objectId].tag;
             if(isCuttableTerrain(tag)||tag==Robot)
                 world().remove(chunk,[&](const OrientedQuad& q){return world().objectOverlapsQuad(id,q);},
-                    [&](const CollisionQuad& q,const OrientedQuad& p){onRemoved(tag,q,p);});
+                    [&](const CollisionQuad& q,const OrientedQuad& p){onRemoved(tag,world().chunks[chunk].objectId,q,p);});
             return false;
         });
     }
@@ -166,7 +186,7 @@ public:
             const int tag=world().objects[world().chunks[chunk].objectId].tag;
             if(isCuttableTerrain(tag))
                 world().remove(chunk,[&](const OrientedQuad& q){return overlaps(drill,q);},
-                    [&](const CollisionQuad& q,const OrientedQuad& p){onRemoved(tag,q,p);});
+                    [&](const CollisionQuad& q,const OrientedQuad& p){onRemoved(tag,world().chunks[chunk].objectId,q,p);});
             return false;
         });
     }

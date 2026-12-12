@@ -77,12 +77,12 @@ public:
     int draw(){
         renderer.begin(player.position());
         scene.drawBackground(renderer);
-        scene.drawTerrain(renderer);
         particles.drawStains(renderer);
+        scene.drawTerrain(renderer);
+        particles.draw(renderer);
         scene.drawEnemies(renderer);
         player.draw(renderer);
         saw.draw(renderer);
-        particles.draw(renderer);
         scene.drawOverhead(renderer);
         scene.drawLights(renderer);
         renderer.light(player.position(),290,0xffdcb1,.72f);
@@ -160,6 +160,7 @@ float render_camera_y(){return float(gameInstance.getRenderer().view().top);}
 float motor_load(){return gameInstance.getSaw().motorLoad();}
 float time_value(){return gameInstance.time();}
 int particle_count(){return gameInstance.getParticles().size();}
+int stain_count(){return gameInstance.getParticles().stainCount();}
 int animation_index(){return gameInstance.getPlayer().animationIndex();}
 double animation_position(){return gameInstance.getPlayer().animationPosition();}
 int animation_layer(){return gameInstance.getPlayer().frame().layer;}

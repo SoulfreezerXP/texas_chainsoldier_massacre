@@ -11,9 +11,14 @@ try{
  const page=await browser.newPage({viewport:{width:960,height:680}});
  await page.addInitScript(()=>{
   window.motorGainTargets=[];
+  let motorMaster;
+  const createGain=BaseAudioContext.prototype.createGain;
+  BaseAudioContext.prototype.createGain=function(...args){
+   const node=createGain.apply(this,args);if(!motorMaster)motorMaster=node.gain;return node;
+  };
   const original=AudioParam.prototype.setTargetAtTime;
   AudioParam.prototype.setTargetAtTime=function(value,...args){
-   if(value===.13||value===0)window.motorGainTargets.push(value);
+   if(this===motorMaster)window.motorGainTargets.push(value);
    return original.call(this,value,...args);
   };
  });
@@ -69,7 +74,7 @@ try{
  await page.keyboard.up("KeyW");await axes(0,-1); // alias remains held
  await page.keyboard.up("ArrowUp");await axes(0,0);
  await page.keyboard.down("Space");
- await page.waitForFunction(()=>window.experiment.active()&&window.motorGainTargets.includes(.13));
+ await page.waitForFunction(()=>window.experiment.active()&&window.motorGainTargets.some(v=>v>0));
  await page.keyboard.down("KeyD");await axes(1,0);
  await page.waitForFunction(()=>Math.abs(window.experiment.movement_velocity_x()-320)<.1);
  await page.keyboard.up("Space");await page.waitForFunction(()=>!window.experiment.active()&&window.motorGainTargets.at(-1)===0);
@@ -78,7 +83,7 @@ try{
  await page.locator("#sound").click();
  await page.evaluate(()=>{window.motorGainTargets=[];});
  await page.keyboard.down("Space");await page.waitForFunction(()=>window.experiment.active()&&window.motorGainTargets.length>0);
- assert.ok(!(await page.evaluate(()=>window.motorGainTargets.includes(.13))),"Muted motor must stay silent");
+ assert.ok(!(await page.evaluate(()=>window.motorGainTargets.some(v=>v>0))),"Muted motor must stay silent");
  await page.keyboard.up("Space");await page.waitForFunction(()=>!window.experiment.active());
  await page.locator("#sound").click();
  await page.locator("#reset").click();assert.equal(await page.evaluate(()=>window.experiment.terrain_cut_count()),0);

@@ -281,3 +281,13 @@ assert.deepEqual([game.enemy_x(4),game.enemy_y(4)],standing);
 const beforeCrowd=game.enemy_animation(5);game.render();game.render();assert.equal(game.enemy_animation(5),beforeCrowd);
 assert.equal(game.collision_storage_ok(),1);
 console.log("PASS 50 outdoor walkers, 5 indoor inhabitants and shared animation");
+
+// A real cut produces persistent decals in the house as well as transient effects.
+game.reset_regression();game.set_saw_enabled(1);game.move(4);game.press(1);advance(1);game.move(0);game.press(0);advance(1.3);
+assert.ok(game.cut_count()>0&&game.stain_count()>0,"Indoor cuts leave persistent ground decals");
+const n=game.render(),instances=new Float32Array(game.memory.buffer,game.instance_data(),n*game.instance_stride());
+let stain=-1,actor=-1;
+for(let i=0;i<n;++i){const o=i*game.instance_stride();if(instances[o+8]===1&&instances[o+11]===4&&Math.round(instances[o+13]*game.texture_height())===112&&Math.round(instances[o+12]*game.texture_width())>=256&&Math.round(instances[o+12]*game.texture_width())<=384)stain=i;if(instances[o+8]===1&&instances[o+11]===0)actor=i;}
+assert.ok(stain>=0&&actor>stain,"Blood textures submitted before the player");
+game.reset();assert.equal(game.stain_count(),0);
+console.log("PASS indoor persistent decals and effect draw order");

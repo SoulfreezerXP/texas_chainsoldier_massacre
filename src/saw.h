@@ -8,20 +8,24 @@ namespace game {
 class CutEffect {
     U rng=872341u;
     int removed=0,dug=0;
-    float load=0;
+    float load=0,heat=0,burstCooldown=0;
     float rnd(){rng^=rng<<13;rng^=rng>>17;rng^=rng<<5;return float(rng>>8)/16777216.f;}
-    void emit(ParticleSystem& particles,double fx,double fy,float x,float y,U c,float size,ParticleKind kind){
-        if(particles.size()>=Max)return;
-        const float a=rnd()*6.2831853f,speed=40+rnd()*170;
+    void emit(ParticleSystem& particles,double fx,double fy,float x,float y,U c,float size,
+              ParticleKind kind,float speedScale=1){
+        const float a=rnd()*6.2831853f,speed=(40+rnd()*170)*speedScale;
         particles.emit(x,y,float(cosine(a)*speed+fx*50),float(sine(a)*speed+fy*50),
-                       .35f+rnd()*.8f,size,c,kind);
+                       .3f+rnd()*.85f,size,c,kind);
     }
 public:
-    void reset(){rng=872341u;removed=dug=0;load=0;}
+    void reset(){rng=872341u;removed=dug=0;load=heat=burstCooldown=0;}
     int robotCount() const{return removed;}
     int terrainCount() const{return dug;}
     float motorLoad() const{return load;}
-    void update(float dt){load=max(0,load-dt*4);}
+    void update(float dt){
+        load=max(0,load-dt*4);
+        heat=max(0,heat-dt*2.5f);
+        burstCooldown=max(0,burstCooldown-dt);
+    }
     void removedQuad(ParticleSystem& particles,double fx,double fy,int tag,
                      const CollisionQuad& q,const OrientedQuad& transformed){
         load=1;
@@ -29,10 +33,23 @@ public:
         if(isCuttableTerrain(tag)){
             ++dug;emit(particles,fx,fy,x,y,tag==Wood?0xb18a61:0x9a7049,2+rnd()*3,ParticleKind::Debris);
         }else if(tag==Robot){
-            ++removed;
-            if(removed%4==0)emit(particles,fx,fy,x,y,q.color,2,ParticleKind::Debris);
-            for(int k=0;k<4;++k)emit(particles,fx,fy,x,y,0xb12b36,2+rnd()*4,ParticleKind::Blood);
-            if(removed%23==0)emit(particles,fx,fy,x,y,0xd2c3a2,4+rnd()*3,ParticleKind::Fragment);
+            ++removed;heat=min(1,heat+.035f);
+            // Put a decal at the actual contact even if the air-particle pool is full.
+            if(removed%4==1)particles.stain(x,y,8+rnd()*7);
+            const int drops=int(rnd()*4);
+            for(int k=0;k<drops;++k)
+                emit(particles,fx,fy,x,y,0xb12b36,2+rnd()*4,ParticleKind::Blood);
+            if(rnd()<.06f)
+                emit(particles,fx,fy,x,y,q.color,3+rnd()*4,ParticleKind::Debris);
+            if(rnd()<.035f)
+                emit(particles,fx,fy,x,y,0xd2c3a2,5+rnd()*4,ParticleKind::Fragment);
+            // Irregular, time-limited accents during sustained contact.
+            if(burstCooldown<=0&&heat>.3f&&rnd()<.055f){
+                burstCooldown=.24f+rnd()*.48f;
+                const int amount=12+int(rnd()*19);
+                for(int k=0;k<amount;++k)
+                    emit(particles,fx,fy,x,y,0xb12b36,3+rnd()*6,ParticleKind::Blood,1.8f+rnd()*1.1f);
+            }
         }
     }
 };

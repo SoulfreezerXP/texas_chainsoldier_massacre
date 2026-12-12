@@ -52,6 +52,15 @@ int main(){
     saw.press(true);
     for(int i=0;i<48;++i){saw.update(game::FixedDt,1,0,false);player.update(game::FixedDt,saw,true);saw.finishStep(game::FixedDt,false);}
     assert(saw.robotCount()>0&&player.position().x>game::SpawnX+65);
+    // Persistent patches merge locally and cannot exhaust a global append-only pool.
+    particles.reset();collision.reset();
+    for(int i=0;i<20000;++i)particles.stain(1280,1190,8);
+    assert(particles.stainCount()==1);
+    particles.emit(1280,930,0,0,.01f,4,0xb12b36,game::ParticleKind::Blood);
+    particles.update(.02f,collision);
+    assert(particles.size()==0&&particles.stainCount()==2);
+    particles.stain(1200,670,10);assert(particles.stainCount()==3);
+    particles.reset();assert(particles.size()==0&&particles.stainCount()==0);
     game::WalkAnimation normal,slow;
     for(int i=0;i<12;++i){
         normal.update(game::FixedDt,true,true);
@@ -73,6 +82,10 @@ int main(){
     building.draw(roofSink);assert(roofSink.quads==2);
 
     static game::Renderer renderer;
+    particles.stain(1280,1190,8);particles.stain(1280,930,10);
+    renderer.begin({1280,1060});particles.drawStains(renderer);assert(renderer.size()==2);
+    renderer.begin({100,100});particles.drawStains(renderer);assert(renderer.size()==0);
+    particles.reset();
     renderer.begin({800,600});renderer.light({800,600},100,0xffaa55,.8f);
     assert(renderer.lightsSize()==1);
     const auto* light=static_cast<const game::LightInstance*>(renderer.lightData());

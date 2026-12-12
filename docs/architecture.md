@@ -24,3 +24,27 @@ movement and cutting algorithms, including straight drilling assistance, are
 preserved. Player visual facing still follows the saw as in the previous demo;
 static terrain and robots are managed as scene geometry, not yet independent
 behavioral classes. No claim of final architecture or measured performance.
+
+## State and presentation
+
+Player::update advances its own animation by elapsed simulation time, with a
+continuous cursor into the existing preexpanded sequence (120 slots per clip
+second). The original clip duration is preserved. The selected frame is stored
+inside WalkAnimation; movement commands select idle/walk without advancing time.
+Saw prepares its local tooth positions in update. Object draw methods are const
+and accept a small rendering target API by template; no backend inheritance or
+GPU dependency is required. A native test uses an alternative counting sink.
+Both Player and Saw receive the same CollisionHandler by constructor reference.
+Game preserves the established interleaving of movement and cutting; the objects
+remain separate, and no composite actor framework is introduced.
+
+Optional developer tools (LLVM 18 or newer recommended):
+
+```sh
+clang-format -i src/*.h src/*.cpp tests/*.cpp
+clang-tidy src/experiment.cpp -- --target=wasm32 -std=c++23 -ffreestanding -fno-exceptions -fno-rtti
+clang-tidy tests/collision_world.cpp tests/object_state.cpp -- -std=c++23
+```
+
+These configurations are not mandatory build steps. Existing files are not
+mass-formatted; diagnostic findings can be addressed in focused changes.

@@ -33,6 +33,17 @@ add_custom_command(
     VERBATIM)
 add_custom_target(collision_world_tests ALL DEPENDS "${COLLISION_TEST}")
 add_test(NAME collision_world COMMAND "${COLLISION_TEST}")
+set(OBJECT_TEST "${CMAKE_CURRENT_BINARY_DIR}/object_state_test${CMAKE_EXECUTABLE_SUFFIX}")
+add_custom_command(
+    OUTPUT "${OBJECT_TEST}"
+    COMMAND "${WASM_CLANG}" -std=c++23 -O2 -Wall -Wextra -Werror
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/object_state.cpp" -o "${OBJECT_TEST}"
+    DEPENDS tests/object_state.cpp src/player.h src/player_animation.h src/saw.h
+        src/saw_geometry.h src/particle_system.h src/collision_handler.h src/collision_world.h
+        src/renderer.h src/game_types.h
+    VERBATIM)
+add_custom_target(object_state_tests ALL DEPENDS "${OBJECT_TEST}")
+add_test(NAME object_state COMMAND "${OBJECT_TEST}")
 find_program(NODE_EXECUTABLE NAMES node)
 if(NODE_EXECUTABLE)
     add_test(NAME bot COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/bot.mjs" "${WASM_FILE}")

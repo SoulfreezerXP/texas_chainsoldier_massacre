@@ -41,7 +41,8 @@ public:
             return color;
         });
     }
-    void drawBackground(Renderer& renderer) const{
+    template<class Target>
+    void drawBackground(Target& renderer) const{
         const auto view=renderer.view();
         const auto cx=view.left,cy=view.top;
         renderer.rect(0,0,WorldWidth,WorldHeight,0x354738);
@@ -54,7 +55,8 @@ public:
         for(int x=1020;x<1544;x+=32)renderer.rect(x,812,1,212,0x685746);
         for(int y=832;y<1024;y+=32)renderer.rect(1016,y,528,1,0x685746);
     }
-    void drawTerrainAndRobots(Renderer& renderer,bool robots){
+    template<class Target>
+    void drawTerrainAndRobots(Target& renderer,bool robots){
         world.visit(renderer.view(),-1,[&](int id){
             const auto& chunk=world.chunks[id];
             const int tag=world.objects[chunk.objectId].tag;

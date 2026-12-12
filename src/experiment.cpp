@@ -20,13 +20,12 @@ class Game {
     CollisionHandler collision;
     ParticleSystem particles;
     Player player{collision};
-    Saw saw{collision.world(),particles};
+    Saw saw{collision,particles};
     Scene scene{collision.world()};
     Renderer renderer;
     bool bot=false;
     int botStage=0,result=0;
     float clockTime=0;
-    double animationTime=0;
     void updateBot(){
         const auto p=player.position();
         if(botStage==0&&p.y<=760)++botStage;
@@ -40,7 +39,7 @@ class Game {
     }
 public:
     void reset(){
-        bot=false;botStage=result=0;clockTime=0;animationTime=0;
+        bot=false;botStage=result=0;clockTime=0;
         collision.reset();particles.reset();player.reset();saw.reset(player.position());scene.reset();
     }
     void move(int x,int y,int target){if(!bot)player.setMovement(x,y,target);}
@@ -64,22 +63,14 @@ public:
         dt=clamp(dt,0,.035f);if(dt<=0)return;
         const int steps=int(dt*TicksPerSecond)+1;
         const float h=dt/steps;
-        bool moved=false;
         for(int k=0;k<steps;++k){
             clockTime+=h;
             if(bot)updateBot();
             saw.update(h,player.facingDirection(),player.turnReference(),bot);
-            moved=player.update(h,saw,active())||moved;
+            player.update(h,saw,active());
             saw.finishStep(h,bot);
         }
         particles.update(dt,collision);
-        // Production ticks advance one integer slot; variable-step test callers
-        // use the same accumulated logical tick clock, not the physics substeps.
-        animationTime+=dt;
-        while(animationTime+1e-8>=1.0/TicksPerSecond){
-            animationTime-=1.0/TicksPerSecond;
-            if(moved)player.advanceAnimation();
-        }
     }
     int draw(){
         renderer.begin(player.position());
@@ -87,7 +78,7 @@ public:
         scene.drawTerrainAndRobots(renderer,false);
         particles.drawStains(renderer);
         scene.drawTerrainAndRobots(renderer,true);
-        player.draw(renderer,saw.pose());
+        player.draw(renderer);
         saw.draw(renderer);
         particles.draw(renderer);
         return renderer.size();
@@ -151,6 +142,7 @@ float motor_load(){return gameInstance.getSaw().motorLoad();}
 float time_value(){return gameInstance.time();}
 int particle_count(){return gameInstance.getParticles().size();}
 int animation_index(){return gameInstance.getPlayer().animationIndex();}
+double animation_position(){return gameInstance.getPlayer().animationPosition();}
 int animation_layer(){return gameInstance.getPlayer().frame().layer;}
 int animation_frame_x(){return gameInstance.getPlayer().frame().x;}
 int animation_frame_y(){return gameInstance.getPlayer().frame().y;}

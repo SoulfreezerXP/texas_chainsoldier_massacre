@@ -231,3 +231,22 @@ for(let i=4;i<32;i++)game.step(1/120);
 assert.equal(game.animation_index(),0,"Shared clip loops after 32 ticks");
 game.move(0);assert.equal(game.animation_layer(),0,"Idle uses independent texture layer");
 console.log("PASS tick-based shared animation, textured instance and draw independence");
+
+function sampleTimeScale(scale){
+ game.reset();game.set_saw_enabled(1);game.move_axes(1,0,1);game.press(1);
+ const x=game.player_x();
+ for(let i=0;i<12;++i)game.step(scale/120);
+ return {distance:game.player_x()-x,cursor:game.animation_position(),time:game.time_value()};
+}
+const normal=sampleTimeScale(1),half=sampleTimeScale(.5);
+near(normal.cursor,12,"Normal animation time",.0001);
+near(half.cursor,6,"Half-speed animation time",.0001);
+near(normal.time,2*half.time,"Half-speed simulation time",.0001);
+near(normal.distance,rampDistance(.1),"Normal movement",.1);
+near(half.distance,rampDistance(.05),"Half-speed movement",.1);
+const pausedCursor=game.animation_position(),pausedPhase=game.saw_chain_phase();
+game.step(0);game.render();
+assert.equal(game.animation_position(),pausedCursor);
+assert.equal(game.saw_chain_phase(),pausedPhase);
+console.log("PASS scaled simulation time and zero-dt pause");
+

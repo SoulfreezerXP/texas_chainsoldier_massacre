@@ -11,6 +11,7 @@ class Player {
     int lastHorizontalDirection=0,lastVerticalDirection=4;
     float movementSpeed=0;
     WalkAnimation animation;
+    double visualX=0,visualY=-1;
     void rememberDirection(int d){
         if(d==1||d==3)lastHorizontalDirection=d;
         else if(d==2||d==4)lastVerticalDirection=d;
@@ -48,7 +49,7 @@ public:
     void reset(){
         movementX=movementY=direction=0;facing=4;
         lastHorizontalDirection=0;lastVerticalDirection=4;movementSpeed=0;
-        animation.reset();
+        animation.reset();visualX=0;visualY=-1;
         id=collision.world().addRectangle({SpawnX,SpawnY},PlayerTag,PlayerWidth,PlayerHeight,
             {PlayerWidth*.5,PlayerHeight*.5},
             {PlayerWidth*.5-BodyHalfExtent,PlayerHeight*.5-BodyHalfExtent,
@@ -66,7 +67,8 @@ public:
     int turnReference() const{return facing%2?lastVerticalDirection:lastHorizontalDirection;}
     bool walking() const{return movementX||movementY;}
     int animationIndex() const{return animation.index();}
-    SpriteFrame frame() const{return animation.frame(walking());}
+    double animationPosition() const{return animation.position();}
+    SpriteFrame frame() const{return animation.frame();}
     // Commands update intent; time advances only inside update.
     void setMovement(int x,int y,int target){
         const int nextX=x<0?-1:x>0?1:0,nextY=y<0?-1:y>0?1:0;
@@ -77,9 +79,12 @@ public:
         if(movementX)rememberDirection(movementX>0?1:3);
         if(movementY)rememberDirection(movementY>0?2:4);
         if(direction){facing=direction;rememberDirection(direction);}
+        animation.select(walking());
     }
-    bool update(float dt,Saw& saw,bool cutting){
-        if(!walking())return false;
+    void update(float dt,Saw& saw,bool cutting){
+        // Preserve the current shared visual facing without a draw-time Saw dependency.
+        visualX=saw.pose().cosine;visualY=saw.pose().sine;
+        if(!walking()){animation.update(dt,false,false);return;}
         const float distance=travelDistance(dt)*directionScale();
         const double dx=axisX()*distance,dy=axisY()*distance;
         const auto old=position();
@@ -88,14 +93,13 @@ public:
             saw.cutTerrain(minimum(old.x,old.x+dx)-DrillingHalfExtent,minimum(old.y,old.y+dy)-DrillingHalfExtent,
                            maximum(old.x,old.x+dx)+DrillingHalfExtent,maximum(old.y,old.y+dy)+DrillingHalfExtent);
         moveAlongPath(dx,dy,saw,cutting);
-        return position().x!=old.x||position().y!=old.y;
+        animation.update(dt,position().x!=old.x||position().y!=old.y,true);
     }
-    void advanceAnimation(){animation.advance();}
-    void draw(Renderer& renderer,const Object& facingPose) const{
+    template<class Target>
+    void draw(Target& renderer) const{
         const auto p=position();
         renderer.rect(p.x-16,p.y-16,32,32,0x141c19,.45f);
-        // Keep the existing shared player/saw visual facing during this refactor.
-        renderer.sprite(p,facingPose.cosine,facingPose.sine,frame());
+        renderer.sprite(p,visualX,visualY,frame());
     }
 };
 } // namespace game

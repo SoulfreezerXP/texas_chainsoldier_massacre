@@ -37,12 +37,22 @@ public:
 };
 
 class Saw {
-    CollisionWorld& world;
+    CollisionHandler& collision;
     ParticleSystem& particles;
+    constexpr CollisionWorld& world(){return collision.world();}
+    constexpr const CollisionWorld& world() const{return collision.world();}
     int id=-1;
     bool held=false,enabled=false;
     double chainPhase=0;
+    static constexpr int MaxTeeth=int(SawGeometry::ToothPathLength/SawGeometry::ToothPitch)+2;
+    WorldCoordinates teeth[MaxTeeth]{};
+    int toothCount=0;
     CutEffect effect;
+    void prepareTeeth(){
+        toothCount=0;
+        for(double distance=chainPhase;distance<=SawGeometry::ToothPathLength;distance+=SawGeometry::ToothPitch)
+            teeth[toothCount++]=SawGeometry::toothCenter(distance,sine,cosine);
+    }
     static float signedAngle(float delta){
         while(delta>Pi)delta-=2*Pi;
         while(delta< -Pi)delta+=2*Pi;
@@ -71,21 +81,22 @@ class Saw {
             double angle=start+turn*(double(i)/steps);
             if(angle>=2*Pi)angle-=2*Pi;
             if(angle<0)angle+=2*Pi;
-            world.setPose(id,pose().position,angle,cosine(angle),sine(angle));
+            world().setPose(id,pose().position,angle,cosine(angle),sine(angle));
             if(cutting)cut();
         }
     }
 public:
-    constexpr Saw(CollisionWorld& w,ParticleSystem& p):world(w),particles(p){}
+    constexpr Saw(CollisionHandler& handler,ParticleSystem& p):collision(handler),particles(p){}
     void reset(WorldCoordinates position){
         held=false;chainPhase=0;effect.reset();
-        id=SawGeometry::add(world,position,SawTag);
-        world.setPose(id,position,3*HalfPi,0,-1);
+        id=SawGeometry::add(world(),position,SawTag);
+        world().setPose(id,position,3*HalfPi,0,-1);
+        prepareTeeth();
     }
-    const Object& pose() const{return world.objects[id];}
+    const Object& pose() const{return world().objects[id];}
     int objectId() const{return id;}
     void follow(WorldCoordinates position){
-        world.setPose(id,position,pose().rotation,pose().cosine,pose().sine);
+        world().setPose(id,position,pose().rotation,pose().cosine,pose().sine);
     }
     bool isEnabled() const{return enabled;}
     void setEnabled(bool value){enabled=value;held=false;}
@@ -101,6 +112,7 @@ public:
         if(cutting){
             chainPhase+=SawGeometry::ChainSpeed*dt;
             while(chainPhase>=SawGeometry::ToothPitch)chainPhase-=SawGeometry::ToothPitch;
+            prepareTeeth();
             cut();
         }
         rotate(dt,facing,reference,cutting);
@@ -110,10 +122,10 @@ public:
         effect.update(dt);
     }
     void cut(){
-        world.visit(world.objectBounds(id),id,[&](int chunk){
-            const int tag=world.objects[world.chunks[chunk].objectId].tag;
+        world().visit(world().objectBounds(id),id,[&](int chunk){
+            const int tag=world().objects[world().chunks[chunk].objectId].tag;
             if(isCuttableTerrain(tag)||tag==Robot)
-                world.remove(chunk,[&](const OrientedQuad& q){return world.objectOverlapsQuad(id,q);},
+                world().remove(chunk,[&](const OrientedQuad& q){return world().objectOverlapsQuad(id,q);},
                     [&](const CollisionQuad& q,const OrientedQuad& p){onRemoved(tag,q,p);});
             return false;
         });
@@ -122,28 +134,29 @@ public:
     // Its 28-unit width still needs a separate gameplay decision.
     void cutTerrain(double l,double t,double r,double b){
         const auto drill=axisAligned(l,t,r-l,b-t);
-        world.visit(drill.bounds(),-1,[&](int chunk){
-            const int tag=world.objects[world.chunks[chunk].objectId].tag;
+        world().visit(drill.bounds(),-1,[&](int chunk){
+            const int tag=world().objects[world().chunks[chunk].objectId].tag;
             if(isCuttableTerrain(tag))
-                world.remove(chunk,[&](const OrientedQuad& q){return overlaps(drill,q);},
+                world().remove(chunk,[&](const OrientedQuad& q){return overlaps(drill,q);},
                     [&](const CollisionQuad& q,const OrientedQuad& p){onRemoved(tag,q,p);});
             return false;
         });
     }
-    void draw(Renderer& renderer) const {
+    template<class Target>
+    void draw(Target& renderer) const {
         if(!enabled)return;
         // Draw the same prepared silhouette that participates in cutting.
         // Decorative details stay inside it and do not change collision.
-        const auto& saw=world.objects[id];
+        const auto& saw=world().objects[id];
         for(int chunk=saw.firstChunk;chunk<saw.firstChunk+saw.chunkCount;++chunk){
-            const auto shape=world.activeShape(chunk);
+            const auto shape=world().activeShape(chunk);
             for(int i=shape.first;i<shape.first+shape.count;++i)
-                renderer.quad(world.worldQuad(chunk,world.quads[i]),0x34434c);
+                renderer.quad(world().worldQuad(chunk,world().quads[i]),0x34434c);
         }
         // All artwork uses the actual Saw Object transform. These small
         // inset decorations never extend the cutting silhouette.
         const auto sawRect=[&](double x,double y,double w,double h,U color){
-            const auto& o=world.objects[id];
+            const auto& o=world().objects[id];
             const double lx=x-o.pivot.x+w*.5,ly=y-o.pivot.y+h*.5;
             renderer.quad({{o.position.x+o.cosine*lx-o.sine*ly,
                             o.position.y+o.sine*lx+o.cosine*ly},
@@ -161,10 +174,8 @@ public:
         }
         sawRect(SawGeometry::HousingLength+2,SawGeometry::HalfWidth-3,
                 SawGeometry::TipCenter-SawGeometry::HousingLength+2,6,0xc4d1d6);
-        for(double distance=chainPhase;distance<=SawGeometry::ToothPathLength;distance+=SawGeometry::ToothPitch){
-            const auto tooth=SawGeometry::toothCenter(distance,sine,cosine);
-            sawRect(tooth.x-1,tooth.y-1,2,2,0xd3dde2);
-        }
+        for(int i=0;i<toothCount;++i)
+            sawRect(teeth[i].x-1,teeth[i].y-1,2,2,0xd3dde2);
         sawRect(0,3,SawGeometry::HousingLength,18,0xc68a35);
         sawRect(2,5,5,14,0x38434b);
     }

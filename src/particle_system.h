@@ -28,10 +28,12 @@ public:
         }
         np=next;
     }
-    void drawStains(Renderer& renderer) const {
+    template<class Target>
+    void drawStains(Target& renderer) const {
         for(int i=0;i<ns;++i){const auto& p=stains[i];renderer.rect(p.x,p.y,p.size,p.size,p.color,.8f);}
     }
-    void draw(Renderer& renderer) const {
+    template<class Target>
+    void draw(Target& renderer) const {
         for(int i=0;i<np;++i){const auto& p=parts[i];renderer.rect(p.x,p.y,p.size,p.size,p.color,min(1,p.life*3));}
     }
 };

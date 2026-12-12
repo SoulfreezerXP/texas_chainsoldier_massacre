@@ -12,7 +12,7 @@ add_custom_command(
         -ffreestanding -fno-exceptions -fno-rtti -nostdlib
         -Wl,--no-entry -Wl,--export-all -Wl,--allow-undefined -Wl,--strip-all
         "${CMAKE_CURRENT_SOURCE_DIR}/src/experiment.cpp" -o "${WASM_FILE}"
-    DEPENDS src/experiment.cpp
+    DEPENDS src/experiment.cpp src/collision_world.h
     VERBATIM)
 add_custom_command(
     OUTPUT "${HTML_FILE}"
@@ -21,8 +21,18 @@ add_custom_command(
     DEPENDS "${WASM_FILE}" web/template.html tools/embed_wasm.py
     VERBATIM)
 add_custom_target(game ALL DEPENDS "${HTML_FILE}")
+enable_testing()
+# Native geometry tests use the same header as the WebAssembly simulation.
+set(COLLISION_TEST "${CMAKE_CURRENT_BINARY_DIR}/collision_world_test${CMAKE_EXECUTABLE_SUFFIX}")
+add_custom_command(
+    OUTPUT "${COLLISION_TEST}"
+    COMMAND "${WASM_CLANG}" -std=c++23 -O2 -Wall -Wextra -Werror
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/collision_world.cpp" -o "${COLLISION_TEST}"
+    DEPENDS tests/collision_world.cpp src/collision_world.h
+    VERBATIM)
+add_custom_target(collision_world_tests ALL DEPENDS "${COLLISION_TEST}")
+add_test(NAME collision_world COMMAND "${COLLISION_TEST}")
 find_program(NODE_EXECUTABLE NAMES node)
 if(NODE_EXECUTABLE)
-    enable_testing()
     add_test(NAME bot COMMAND "${NODE_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/bot.mjs" "${WASM_FILE}")
 endif()

@@ -17,6 +17,10 @@ function advanceDistance(distance){
 }
 function travel(d,distance){game.move(d);advanceDistance(distance);game.move(0);}
 game.reset();assert.equal(game.saw_enabled(),0);
+assert.equal(game.collision_storage_ok(),1);
+assert.ok(game.collision_object_count()>10);
+assert.ok(game.collision_chunk_count()>game.collision_object_count());
+assert.equal(game.fine_chunk_count(),0,"All chunks start coarse");
 const initialX=game.player_x(),initialY=game.player_y();
 game.move_axes(0,-1,4);
 near(game.movement_velocity_y(),-startSpeed,"Immediate north starting velocity");
@@ -85,10 +89,13 @@ game.move(0);const stopped=game.player_y();advance(.2);assert.equal(game.player_
 game.reset();travel(3,180);game.move(4);advance(1);
 assert.ok(game.player_y()>=1040+bodyHalfExtent-.01&&game.player_y()<1053.5,"Wall blocks entrance without saw");
 game.press(1);advance(.7);assert.ok(game.player_y()<900);assert.ok(game.terrain_cut_count()>0);
+assert.ok(game.fine_chunk_count()>0&&game.fine_chunk_count()<game.collision_chunk_count(),"Only damaged chunks switch layers");
+assert.equal(game.collision_storage_ok(),1);
 game.reset();game.move(4);advance(1);game.move(1);game.press(1);advance(2);
 assert.ok(game.player_x()<=1544-bodyHalfExtent+.1,"Steel wall must stop movement");
 assert.equal(game.terrain_at(386,225),2);
 game.reset();assert.equal(game.terrain_cut_count(),0);assert.equal(game.terrain_at(275,258),1);
+assert.equal(game.fine_chunk_count(),0,"Reset restores coarse collision");
 console.log("PASS free movement, camera, door, wall collision, wall cutting, steel and reset");
 // Movement remains immediate, while a quarter turn takes 150 ms.
 game.reset();game.move(1);advance(.075);
@@ -176,5 +183,6 @@ for(const dt of [1/120,1/60,1/30,.035]){
  game.start_bot();let steps=0;while(game.running_bot()&&steps++<20000)game.step(dt);
  assert.equal(game.bot_result(),1);assert.equal(game.cut_count(),game.count());
  assert.ok(game.terrain_cut_count()>0);
+ assert.equal(game.collision_storage_ok(),1);
  console.log("PASS dt="+dt+": "+game.cut_count()+"/"+game.count());
 }

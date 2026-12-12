@@ -1,44 +1,84 @@
-// Top-down experiment: free movement and a locally destructible house.
+// Top-down experiment: movement and destruction over a geometric collision world.
+#include "collision_world.h"
+
+using namespace collision;
 using U = unsigned;
-extern "C" float sine(float);
-extern "C" float cosine(float);
-constexpr int W=960,H=540,Cell=4,NX=600,NY=400,Max=14000,EnemyCount=3;
-constexpr float WorldWidth=NX*Cell,WorldHeight=NY*Cell,Speed=320;
+extern "C" double sine(double);
+extern "C" double cosine(double);
+
+// The existing freestanding WASM build has no C library runtime.
+extern "C" void* memset(void* destination,int value,__SIZE_TYPE__ count) {
+    auto* bytes=static_cast<volatile unsigned char*>(destination);
+    for(__SIZE_TYPE__ i=0;i<count;++i) bytes[i]=static_cast<unsigned char>(value);
+    return destination;
+}
+extern "C" void* memcpy(void* destination,const void* source,__SIZE_TYPE__ count) {
+    auto* out=static_cast<volatile unsigned char*>(destination);
+    const auto* in=static_cast<const unsigned char*>(source);
+    for(__SIZE_TYPE__ i=0;i<count;++i) out[i]=in[i];
+    return destination;
+}
+constexpr int W=960,H=540,TerrainUnit=4,Max=14000,EnemyCount=3;
+constexpr double WorldWidth=WorldColumns*ChunkSize,WorldHeight=WorldRows*ChunkSize;
+constexpr float Speed=320;
 constexpr float BodyHalfExtent=13*.75f,DrillingHalfExtent=14;
 constexpr float DiagonalScale=.7071067811865475f;
 constexpr float SpawnX=1280,SpawnY=1190;
 // Immediate high starting speed, then a short acceleration ramp.
 constexpr float StartSpeed=Speed*(8.f/9.f),Acceleration=(Speed-StartSpeed)/.05f;
 constexpr float Pi=3.14159265358979323846f,HalfPi=Pi*.5f,TurnSpeed=HalfPi/.15f;
-constexpr float SawStart=11,SawEnd=65,SawHalfWidth=17,MaxCutAngle=Pi/180;
-struct Pixel{float x,y;U color;bool alive;};
+constexpr double SawStart=11,SawEnd=65,SawHalfWidth=17;
+// Initial test resolution in world units, not a fixed angular increment.
+constexpr double MaxAngularPointTravel=1.0;
+enum ObjectTag { Wood=1, Steel=2, Furniture=3, Robot=4, Player=5, Saw=6 };
 struct Part{float x,y,vx,vy,life,size;U color;bool oil;};
 struct Stain{float x,y,size;U color;};
 struct Instance{float x,y,w,h,r,g,b,a,texture,fx,fy;};
-static unsigned char terrain[NY][NX],sprite[22*30*4];
-static Pixel pixels[EnemyCount*168];
+static unsigned char sprite[22*30*4];
+static CollisionWorld world;
+static int playerObject,sawObject;
 static Part parts[Max];static Stain stains[Max];static Instance instances[Max*2];
 static int n,np,ns,ni,removed,dug,direction,facing,lastHorizontalDirection,lastVerticalDirection,botStage,result;
 static bool held,bot,sawEnabled=false;
 static int movementX,movementY;
 static float movementSpeed;
-static float px,py,cx,cy,clockTime,load,walkTime,angle,forwardX,forwardY;
+static double px,py,angle,forwardX,forwardY;
+static float cx,cy,clockTime,load,walkTime;
 static U rng;
 static float min(float a,float b){return a<b?a:b;}
 static float max(float a,float b){return a>b?a:b;}
 static float clamp(float a,float l,float r){return min(max(a,l),r);}
 static float absValue(float a){return a<0?-a:a;}
 static float rnd(){rng^=rng<<13;rng^=rng>>17;rng^=rng<<5;return float(rng>>8)/16777216.f;}
-static int cell(float x){return x<0?-1:int(x/Cell);}
-static int material(int x,int y){return x<0||y<0||x>=NX||y>=NY?2:terrain[y][x];}
-// Only the smaller body footprint collides; neither the sprite nor the saw does.
-static bool solid(float x,float y){for(int j=cell(y-BodyHalfExtent);j<=cell(y+BodyHalfExtent-.01f);++j)
-    for(int i=cell(x-BodyHalfExtent);i<=cell(x+BodyHalfExtent-.01f);++i)if(material(i,j))return true;return false;}
-static bool overlap(float x,float y,float w,float h,float l,float t,float r,float b){
-    return x+w>l&&x<r&&y+h>t&&y<b;
+static bool isTerrain(int tag){return tag==Wood||tag==Steel||tag==Furniture;}
+static bool isCuttableTerrain(int tag){return tag==Wood||tag==Furniture;}
+static int materialAt(double x,double y){
+    if(x<0||y<0||x>=WorldWidth||y>=WorldHeight)return Steel;
+    int result=0;
+    world.visit({x,y,x,y},-1,[&](int chunk){
+        const int tag=world.objects[world.chunks[chunk].objectId].tag;
+        if(!isTerrain(tag)||!world.contains(chunk,{x,y}))return false;
+        result=tag;return true;
+    });
+    return result;
 }
-static void fill(int x,int y,int w,int h,unsigned char m){
-    for(int j=y/Cell;j<(y+h)/Cell;++j)for(int i=x/Cell;i<(x+w)/Cell;++i)terrain[j][i]=m;
+// Body and saw have independent collision geometry and gameplay roles.
+static void syncSawPose(){world.setPose(sawObject,{px,py},angle,forwardX,forwardY);}
+static bool tryMoveTo(double x,double y){
+    if(x-BodyHalfExtent<0||y-BodyHalfExtent<0||x+BodyHalfExtent>WorldWidth||y+BodyHalfExtent>WorldHeight)return false;
+    world.setPose(playerObject,{x,y},0,1,0);
+    const bool blocked=world.visit(world.objectBounds(playerObject),playerObject,[&](int chunk){
+        return isTerrain(world.objects[world.chunks[chunk].objectId].tag)&&world.objectOverlapsChunk(playerObject,chunk);
+    });
+    if(blocked){world.setPose(playerObject,{px,py},0,1,0);return false;}
+    px=x;py=y;syncSawPose();return true;
+}
+static void addTerrain(int x,int y,int w,int h,int tag,int holeLeft=0,int holeTop=0,int holeRight=0,int holeBottom=0){
+    world.addGridObject({double(x),double(y)},tag,w,h,TerrainUnit,tag!=Steel,[=](int localX,int localY)->U{
+        const int wx=x+localX,wy=y+localY;
+        if(wx>=holeLeft&&wx<holeRight&&wy>=holeTop&&wy<holeBottom)return 0;
+        return 1;
+    });
 }
 static void camera(){cx=clamp(px-W*.5f,0,WorldWidth-W);cy=clamp(py-H*.5f,0,WorldHeight-H);}
 static void rect(float x,float y,float w,float h,U c,float a=1){
@@ -100,14 +140,15 @@ static void rotate(float dt,bool cutting){
     }
     const float turn=clamp(delta,-TurnSpeed*dt,TurnSpeed*dt);
     if(turn==0)return;
-    const float start=angle;
-    // Sample the swept blade at intervals no greater than one degree.
-    const int steps=cutting?int(absValue(turn)/MaxCutAngle)+1:1;
+    const double start=angle;
+    // Bound the farthest point's arc travel, based on the actual object geometry.
+    const int steps=cutting?rotationSteps(turn,world.objects[sawObject].rotationRadius,MaxAngularPointTravel):1;
     for(int i=1;i<=steps;++i){
-        angle=start+turn*(float(i)/steps);
+        angle=start+turn*(double(i)/steps);
         if(angle>=2*Pi)angle-=2*Pi;
         if(angle<0)angle+=2*Pi;
         forwardX=cosine(angle);forwardY=sine(angle);
+        syncSawPose();
         if(cutting)cut();
     }
 }
@@ -115,58 +156,93 @@ static void rotate(float dt,bool cutting){
 static void localRect(float x,float y,float w,float h,U color,float alpha=1){
     if(ni>=Max*2)return;
     const float fx=forwardX,fy=forwardY;
-    instances[ni++]={px+fx*x-fy*y-cx,py+fy*x+fx*y-cy,w,h,
+    instances[ni++]={float(px+fx*x-fy*y-cx),float(py+fy*x+fx*y-cy),w,h,
         float(color>>16&255)/255,float(color>>8&255)/255,float(color&255)/255,alpha,0,fx,fy};
 }
 static void emit(float x,float y,U c,float size,bool oil){
     if(np>=Max)return;
     float a=rnd()*6.2831853f,speed=40+rnd()*170;
-    parts[np++]={x,y,cosine(a)*speed+forwardX*50,sine(a)*speed+forwardY*50,.35f+rnd()*.8f,size,c,oil};
+    parts[np++]={x,y,float(cosine(a)*speed+forwardX*50),float(sine(a)*speed+forwardY*50),.35f+rnd()*.8f,size,c,oil};
 }
-static void cutTerrain(float l,float t,float r,float b){
-    for(int j=max(0,cell(t));j<=min(NY-1,cell(b));++j)
-        for(int i=max(0,cell(l));i<=min(NX-1,cell(r));++i){
-            unsigned char m=terrain[j][i];
-            if((m!=1&&m!=3)||!overlap(i*Cell,j*Cell,Cell,Cell,l,t,r,b))continue;
-            terrain[j][i]=0;++dug;load=1;
-            emit(i*Cell+2,j*Cell+2,m==1?0xb18a61:0x9a7049,2+rnd()*3,false);
-        }
-}
-// Exact separating-axis test between the oriented saw footprint and a square cell/pixel.
-struct SawBox{
-    float x,y,fx,fy,extentX,extentY;
-    bool intersects(float left,float top,float size)const{
-        constexpr float halfLength=(SawEnd-SawStart)*.5f;
-        const float h=size*.5f,dx=left+h-x,dy=top+h-y;
-        const float projection=h*(absValue(fx)+absValue(fy));
-        return absValue(dx)<extentX+h&&absValue(dy)<extentY+h
-            &&absValue(dx*fx+dy*fy)<halfLength+projection
-            &&absValue(-dx*fy+dy*fx)<SawHalfWidth+projection;
+static void onRemoved(int tag,const CollisionQuad& q,const OrientedQuad& transformed){
+    load=1;
+    const float x=float(transformed.center.x),y=float(transformed.center.y);
+    if(isCuttableTerrain(tag)){
+        ++dug;emit(x,y,tag==Wood?0xb18a61:0x9a7049,2+rnd()*3,false);
+    }else if(tag==Robot){
+        ++removed;emit(x-1,y-1,q.color,2,false);
+        constexpr U colors[]={0x641d17,0x9e2f20,0xd24928,0xee7250};
+        for(int k=0;k<12;++k)emit(x-1,y-1,colors[k%4],1+rnd()*2,true);
     }
-};
-static SawBox sawBox(){
-    constexpr float middle=(SawStart+SawEnd)*.5f,halfLength=(SawEnd-SawStart)*.5f;
-    const float fx=forwardX,fy=forwardY;
-    return {px+fx*middle,py+fy*middle,fx,fy,
-        absValue(fx)*halfLength+absValue(fy)*SawHalfWidth,
-        absValue(fy)*halfLength+absValue(fx)*SawHalfWidth};
+}
+static void cutTerrain(double l,double t,double r,double b){
+    const auto drill=axisAligned(l,t,r-l,b-t);
+    world.visit(drill.bounds(),-1,[&](int chunk){
+        const int tag=world.objects[world.chunks[chunk].objectId].tag;
+        if(isCuttableTerrain(tag))
+            world.remove(chunk,[&](const OrientedQuad& q){return overlaps(drill,q);},
+                [&](const CollisionQuad& q,const OrientedQuad& p){onRemoved(tag,q,p);});
+        return false;
+    });
 }
 static void cut(){
-    const auto box=sawBox();
-    // Broad phase only: never destroy the corners of the enclosing AABB.
-    for(int j=max(0,cell(box.y-box.extentY));j<=min(NY-1,cell(box.y+box.extentY));++j)
-        for(int i=max(0,cell(box.x-box.extentX));i<=min(NX-1,cell(box.x+box.extentX));++i){
-            unsigned char material=terrain[j][i];
-            if((material!=1&&material!=3)||!box.intersects(i*Cell,j*Cell,Cell))continue;
-            terrain[j][i]=0;++dug;load=1;
-            emit(i*Cell+2,j*Cell+2,material==1?0xb18a61:0x9a7049,2+rnd()*3,false);
+    world.visit(world.objectBounds(sawObject),sawObject,[&](int chunk){
+        const int tag=world.objects[world.chunks[chunk].objectId].tag;
+        if(isCuttableTerrain(tag)||tag==Robot)
+            world.remove(chunk,[&](const OrientedQuad& q){return world.objectOverlapsQuad(sawObject,q);},
+                [&](const CollisionQuad& q,const OrientedQuad& p){onRemoved(tag,q,p);});
+        return false;
+    });
+}
+// Advance through discrete test poses; only a blocked step needs axis sliding.
+// Exact fractional displacement is preserved in free space.
+static void moveAlongPath(double dx,double dy,bool cutting){
+    WorldCoordinates previous{px,py},point;
+    BresenhamPath path(previous,{px+dx,py+dy});
+    while(path.next(point)){
+        const double sx=point.x-previous.x,sy=point.y-previous.y;
+        previous=point;
+        if(!tryMoveTo(px+sx,py+sy)){
+            if(sx&&sy){tryMoveTo(px+sx,py);tryMoveTo(px,py+sy);}
         }
-    for(int i=0;i<n;++i){auto& p=pixels[i];
-        if(!p.alive||!box.intersects(p.x,p.y,2))continue;
-        p.alive=false;++removed;load=1;emit(p.x,p.y,p.color,2,false);
-        constexpr U colors[]={0x641d17,0x9e2f20,0xd24928,0xee7250};
-        for(int k=0;k<12;++k)emit(p.x,p.y,colors[k%4],1+rnd()*2,true);
+        if(cutting)cut();
     }
+}
+static void drawWorldQuad(const OrientedQuad& q,U color){
+    const double w=q.halfWidth*2,h=q.halfHeight*2;
+    const double x=q.center.x-q.cosine*q.halfWidth+q.sine*q.halfHeight;
+    const double y=q.center.y-q.sine*q.halfWidth-q.cosine*q.halfHeight;
+    if(q.cosine==1&&q.sine==0){rect(float(x),float(y),float(w),float(h),color);return;}
+    if(ni>=Max*2||!intersects(q.bounds(),{cx,cy,cx+W,cy+H}))return;
+    instances[ni++]={float(x-cx),float(y-cy),float(w),float(h),
+        float(color>>16&255)/255,float(color>>8&255)/255,float(color&255)/255,1,0,float(q.cosine),float(q.sine)};
+}
+static void drawTerrainAndRobots(bool robots){
+    world.visit({cx,cy,cx+W,cy+H},-1,[&](int id){
+        const auto& chunk=world.chunks[id];
+        const int tag=world.objects[chunk.objectId].tag;
+        if(robots){
+            if(tag!=Robot)return false;
+            for(int i=chunk.layer2.first;i<chunk.layer2.first+chunk.layer2.count;++i){
+                const auto& q=world.quads[i];if(q.alive)drawWorldQuad(world.worldQuad(id,q),q.color);
+            }
+        }else if(isTerrain(tag)){
+            const auto shape=world.activeShape(id);
+            for(int i=shape.first;i<shape.first+shape.count;++i){
+                const auto& q=world.quads[i];if(!q.alive)continue;
+                // Preserve the previous 4-unit artwork pattern independently of
+                // the coarse collision shape; absent fine quads draw nothing.
+                for(double y=0;y<q.height;y+=TerrainUnit)for(double x=0;x<q.width;x+=TerrainUnit){
+                    const auto tile=world.transform(id,q.x+x,q.y+y,TerrainUnit,TerrainUnit);
+                    U color=tag==Wood?0xb6a08b:tag==Steel?0x627987:0x8c5c37;
+                    const int tx=int(tile.center.x/TerrainUnit),ty=int(tile.center.y/TerrainUnit);
+                    if((tx+ty)%5==0)color=tag==Wood?0x9c806c:tag==Steel?0x80939e:0xa77249;
+                    drawWorldQuad(tile,color);
+                }
+            }
+        }
+        return false;
+    });
 }
 extern "C" {
 void reset(){
@@ -174,26 +250,31 @@ void reset(){
     lastHorizontalDirection=0;lastVerticalDirection=4;movementX=movementY=0;movementSpeed=0;
     px=SpawnX;py=SpawnY;clockTime=load=walkTime=0;rng=872341u;
     angle=3*HalfPi;forwardX=0;forwardY=-1;
-    for(int y=0;y<NY;++y)for(int x=0;x<NX;++x)terrain[y][x]=0;
+    world.clear();
+    playerObject=world.addRectangle({px,py},Player,-BodyHalfExtent,-BodyHalfExtent,BodyHalfExtent*2,BodyHalfExtent*2);
+    sawObject=world.addRectangle({px,py},Saw,SawStart,-SawHalfWidth,SawEnd-SawStart,SawHalfWidth*2);
+    syncSawPose();
     for(int i=0;i<22*30*4;++i)sprite[i]=0;
-    // Open-roof test house, three rooms, south entrance, solid east wall.
-    fill(1000,560,560,16,1);fill(1000,1024,560,16,1);
-    fill(1000,560,16,480,1);fill(1544,560,16,480,2);
-    fill(1240,1024,80,16,0);
-    fill(1016,800,528,12,1);fill(1240,800,80,12,0);
-    fill(1332,576,12,224,1);fill(1332,664,12,72,0);
-    // Wooden furniture and one steel cabinet.
-    fill(1040,848,84,36,3);fill(1072,932,88,48,3);
-    fill(1424,864,96,44,3);fill(1040,600,108,36,3);
-    fill(1480,600,40,44,2);
+    // Keep the original house footprint and holes, without overlapping walls.
+    addTerrain(1000,560,544,16,Wood);
+    addTerrain(1000,1024,544,16,Wood,1240,1024,1320,1040);
+    addTerrain(1000,576,16,448,Wood);
+    addTerrain(1544,560,16,480,Steel);
+    addTerrain(1016,800,528,12,Wood,1240,800,1320,812);
+    addTerrain(1332,576,12,224,Wood,1332,664,1344,736);
+    addTerrain(1040,848,84,36,Furniture);addTerrain(1072,932,88,48,Furniture);
+    addTerrain(1424,864,96,44,Furniture);addTerrain(1040,600,108,36,Furniture);
+    addTerrain(1480,600,40,44,Steel);
     constexpr int tx[]={1280,1280,1400},ty[]={930,740,700};
-    for(int e=0;e<EnemyCount;++e)for(int y=0;y<14;++y)for(int x=0;x<12;++x){
-        bool head=y<5&&x>=3&&x<=8,body=y>=4&&y<=10&&x>=2&&x<=9,arms=y>=5&&y<=9&&(x==0||x==1||x==10||x==11),legs=y>=11&&((x>=2&&x<=4)||(x>=7&&x<=9));
-        if(!(head||body||arms||legs))continue;
+    for(int e=0;e<EnemyCount;++e)world.addGridObject({double(tx[e]-12),double(ty[e]-14)},Robot,24,28,2,true,[&](int localX,int localY)->U{
+        const int x=localX/2,y=localY/2;
+        const bool head=y<5&&x>=3&&x<=8,body=y>=4&&y<=10&&x>=2&&x<=9,arms=y>=5&&y<=9&&(x==0||x==1||x==10||x==11),legs=y>=11&&((x>=2&&x<=4)||(x>=7&&x<=9));
+        if(!(head||body||arms||legs))return 0;
+        ++n;
         U color=head||arms?0xb5ab82:legs?0x3c4651:0x596e50;
         if(head&&y==2)color=0x5e4936;
-        pixels[n++]={float(tx[e]-12+x*2),float(ty[e]-14+y*2),color,true};
-    }
+        return color;
+    });
     camera();
 }
 void move_axes(int x,int y,int target){if(!bot)setMovement(x,y,target);}
@@ -212,8 +293,12 @@ int active(){return sawEnabled&&(held||bot);}int running_bot(){return bot;}int c
 int cut_count(){return removed;}int terrain_cut_count(){return dug;}int bot_result(){return result;}
 int move_direction(){return direction;}int facing_direction(){return facing;}
 float saw_angle(){return angle;}
-int terrain_at(int x,int y){return material(x,y);}
-float player_x(){return px;}float player_y(){return py;}float camera_x(){return cx;}float camera_y(){return cy;}
+int terrain_at(int x,int y){return materialAt(double(x)*TerrainUnit+TerrainUnit*.5,double(y)*TerrainUnit+TerrainUnit*.5);}
+int collision_storage_ok(){return !world.failed;}
+int collision_object_count(){return world.objectCount;}
+int collision_chunk_count(){return world.chunkCount;}
+int fine_chunk_count(){return world.fineChunkCount();}
+double player_x(){return px;}double player_y(){return py;}float camera_x(){return cx;}float camera_y(){return cy;}
 float motor_load(){return load;}float time_value(){return clockTime;}int particle_count(){return np;}
 const void* sprite_data(){return sprite;}const void* instance_data(){return instances;}
 void step(float dt){
@@ -232,15 +317,13 @@ void step(float dt){
         if(movementX||movementY){
             // Motor state does not change the movement response.
             const float distance=travelDistance(h)*directionScale();
-            const float dx=axisX()*distance,dy=axisY()*distance;
+            const double dx=axisX()*distance,dy=axisY()*distance;
             // Retain the original straight drilling clearance in the saw experiment.
             if(active()&&!(movementX&&movementY)&&forwardX*axisX()+forwardY*axisY()>.999f)
-                cutTerrain(min(px,px+dx)-DrillingHalfExtent,min(py,py+dy)-DrillingHalfExtent,
-                           max(px,px+dx)+DrillingHalfExtent,max(py,py+dy)+DrillingHalfExtent);
-            // Resolve each axis independently so a wall does not stop tangential travel.
-            const float oldX=px,oldY=py;
-            if(dx&&!solid(px+dx,py))px+=dx;
-            if(dy&&!solid(px,py+dy))py+=dy;
+                cutTerrain(minimum(px,px+dx)-DrillingHalfExtent,minimum(py,py+dy)-DrillingHalfExtent,
+                           maximum(px,px+dx)+DrillingHalfExtent,maximum(py,py+dy)+DrillingHalfExtent);
+            const double oldX=px,oldY=py;
+            moveAlongPath(dx,dy,active());
             if(px!=oldX||py!=oldY)walkTime+=h;
         }
         if(active())cut();
@@ -250,7 +333,7 @@ void step(float dt){
     int next=0;
     for(int i=0;i<np;++i){auto p=parts[i];p.x+=p.vx*dt;p.y+=p.vy*dt;
         float drag=max(0,1-dt*3);p.vx*=drag;p.vy*=drag;p.life-=dt;
-        if(material(cell(p.x),cell(p.y))){p.x-=p.vx*dt;p.y-=p.vy*dt;p.vx=p.vy=0;}
+        if(materialAt(p.x,p.y)){p.x-=p.vx*dt;p.y-=p.vy*dt;p.vx=p.vy=0;}
         if(p.life<=0){if(p.oil&&ns<Max)stains[ns++]={p.x,p.y,p.size*2,p.color};}
         else parts[next++]=p;
     }np=next;
@@ -266,15 +349,9 @@ int render(){
     rect(1344,576,200,224,0x77766b);
     for(int x=1020;x<1544;x+=32)rect(x,812,1,212,0x685746);
     for(int y=832;y<1024;y+=32)rect(1016,y,528,1,0x685746);
-    for(int y=max(0,cell(cy));y<=min(NY-1,cell(cy+H));++y)
-        for(int x=max(0,cell(cx));x<=min(NX-1,cell(cx+W));++x){
-            int m=terrain[y][x];if(!m)continue;
-            U color=m==1?0xb6a08b:m==2?0x627987:0x8c5c37;
-            if((x+y)%5==0)color=m==1?0x9c806c:m==2?0x80939e:0xa77249;
-            rect(x*Cell,y*Cell,Cell,Cell,color);
-        }
+    drawTerrainAndRobots(false);
     for(int i=0;i<ns;++i){auto p=stains[i];rect(p.x,p.y,p.size,p.size,p.color,.8f);}
-    for(int i=0;i<n;++i){auto p=pixels[i];if(p.alive)rect(p.x,p.y,2,2,p.color);}
+    drawTerrainAndRobots(true);
     // Temporary top-view character, facing follows the most recent movement.
     rect(px-16,py-16,32,32,0x141c19,.45f);
     float stride=(movementX||movementY)?sine(walkTime*24)*5:0;

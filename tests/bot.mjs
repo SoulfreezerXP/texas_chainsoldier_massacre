@@ -16,7 +16,7 @@ function advanceDistance(distance){
  advanceExact(distance<=rampDistance(.05)?2*distance/(startSpeed+Math.sqrt(startSpeed*startSpeed+2*a*distance)):(distance+(maxSpeed-startSpeed)*.025)/maxSpeed);
 }
 function travel(d,distance){game.move(d);advanceDistance(distance);game.move(0);}
-game.reset();assert.equal(game.saw_enabled(),0);
+game.reset_regression();assert.equal(game.saw_enabled(),0);
 assert.equal(game.collision_storage_ok(),1);
 assert.equal(game.player_object_width(),52);
 assert.equal(game.player_object_height(),52);
@@ -27,13 +27,14 @@ assert.equal(game.fine_chunk_count(),0,"All chunks start coarse");
 assert.ok(game.saw_quad_count()>2&&game.saw_quad_count()<58,"Merged rounded saw shape");
 assert.equal(game.saw_contains_local(68.5,-11.5),0,"Rounded tip corner is outside");
 assert.equal(game.saw_contains_local(68.5,0),1,"Rounded tip reaches new length");
-assert.equal(game.saw_contains_local(40,11.5),1,"Straight bar retains new width");
+assert.equal(game.saw_contains_local(40,9.5),1,"Narrow bar edge");
+assert.equal(game.saw_contains_local(40,10.5),0,"Narrow bar excludes old edge");
 assert.equal(game.saw_contains_local(40,12.5),0,"Outside straight bar");
 game.set_saw_enabled(1);game.press(1);advance(.025);
 assert.ok(game.saw_chain_phase()>0,"Chain advances with motor");
 game.press(0);const phase=game.saw_chain_phase();advance(.025);
 assert.equal(game.saw_chain_phase(),phase,"Chain stops with motor");
-game.set_saw_enabled(0);game.reset();
+game.set_saw_enabled(0);game.reset_regression();
 const initialX=game.player_x(),initialY=game.player_y();
 game.move_axes(0,-1,4);
 near(game.movement_velocity_y(),-startSpeed,"Immediate north starting velocity");
@@ -61,18 +62,18 @@ game.move_axes(1,0,1);advance(.15);game.move_axes(-1,0,3);
 near(game.movement_velocity_x(),-startSpeed,"Immediate cardinal reversal");
 for(const [x,y,face] of [[1,0,1],[-1,0,3],[0,1,2],[0,-1,4],[1,1,1],[-1,1,3],[1,-1,4],[-1,-1,4]]){
  for(const dt of [1/120,1/60,1/30]){
-  game.reset();game.move_axes(x,y,face);
+  game.reset_regression();game.move_axes(x,y,face);
   near(Math.hypot(game.movement_velocity_x(),game.movement_velocity_y()),startSpeed,"Equal initial speed in eight directions");
   advance(.2,dt);
   near(Math.hypot(game.player_x()-initialX,game.player_y()-initialY),rampDistance(.2),"Equal travel distance in eight directions");
   near(Math.hypot(game.movement_velocity_x(),game.movement_velocity_y()),maxSpeed,"Equal maximum speed");
  }
 }
-game.reset();game.move_axes(1,0,1);
+game.reset_regression();game.move_axes(1,0,1);
 for(let i=0;i<12;++i){game.move_axes(1,0,1);game.step(1/120);}
 near(game.movement_velocity_x(),maxSpeed,"Repeated input preserves ramp");
 near(game.player_x(),initialX+rampDistance(.1),"Repeated input distance");
-game.reset();travel(3,180);game.move(4);game.press(1);advance(1);
+game.reset_regression();travel(3,180);game.move(4);game.press(1);advance(1);
 assert.equal(game.active(),0);assert.equal(game.terrain_cut_count(),0);
 assert.ok(game.player_y()>=1040+bodyHalfExtent-.01&&game.player_y()<1053.5,"Smaller body still blocked by intact wall");
 const blockedX=game.player_x(),blockedY=game.player_y();
@@ -82,7 +83,7 @@ assert.ok(Math.abs(game.player_y()-blockedY)<3,"Wall still blocks north");
 console.log("PASS normalized eight-direction speed, acceleration, rollover, stop and wall sliding");
 // Saw visibility and motor activation must not alter free-space movement.
 for(const enabled of [0,1]){
- game.set_saw_enabled(enabled);game.reset();game.press(1);game.move_axes(1,1,1);
+ game.set_saw_enabled(enabled);game.reset_regression();game.press(1);game.move_axes(1,1,1);
  near(game.movement_velocity_x(),startSpeed*diagonal,"Saw-independent start x");
  near(game.movement_velocity_y(),startSpeed*diagonal,"Saw-independent start y");
  advance(.05);near(game.movement_velocity_x(),maxSpeed*diagonal,"Saw-independent cap");
@@ -94,31 +95,31 @@ for(const enabled of [0,1]){
 }
 // Preserve the earlier saw tests, now using the same movement physics.
 game.set_saw_enabled(1);
-game.reset();const x=game.player_x(),y=game.player_y();
+game.reset_regression();const x=game.player_x(),y=game.player_y();
 game.move(4);advance(1);assert.ok(game.player_y()<y-270);assert.equal(game.facing_direction(),4);
 assert.ok(Math.abs(game.camera_y()-(game.player_y()-270))<.01);
 assert.equal(game.terrain_cut_count(),0);assert.equal(game.cut_count(),0);
 game.move(0);const stopped=game.player_y();advance(.2);assert.equal(game.player_y(),stopped);
-game.reset();travel(3,180);game.move(4);advance(1);
+game.reset_regression();travel(3,180);game.move(4);advance(1);
 assert.ok(game.player_y()>=1040+bodyHalfExtent-.01&&game.player_y()<1053.5,"Wall blocks entrance without saw");
 game.press(1);advance(.7);assert.ok(game.player_y()<900);assert.ok(game.terrain_cut_count()>0);
 assert.ok(game.fine_chunk_count()>0&&game.fine_chunk_count()<game.collision_chunk_count(),"Only damaged chunks switch layers");
 assert.equal(game.collision_storage_ok(),1);
-game.reset();game.move(4);advance(1);game.move(1);game.press(1);advance(2);
+game.reset_regression();game.move(4);advance(1);game.move(1);game.press(1);advance(2);
 assert.ok(game.player_x()<=1544-bodyHalfExtent+.1,"Steel wall must stop movement");
 assert.equal(game.terrain_at(386,225),2);
-game.reset();assert.equal(game.terrain_cut_count(),0);assert.equal(game.terrain_at(275,258),1);
+game.reset_regression();assert.equal(game.terrain_cut_count(),0);assert.equal(game.terrain_at(275,258),1);
 assert.equal(game.fine_chunk_count(),0,"Reset restores coarse collision");
-game.reset();assert.equal(game.roof_visible(),1);
+game.reset_regression();assert.equal(game.roof_visible(),1);
 game.move(4);advance(.7);game.move(0);
 assert.equal(game.roof_visible(),0,"Roof hidden inside house");
 game.render();assert.equal(game.roof_visible(),0,"Rendering does not change roof state");
 game.move(2);advance(.7);game.move(0);
 assert.equal(game.roof_visible(),1,"Roof visible after leaving house");
-game.reset();
+game.reset_regression();
 console.log("PASS free movement, camera, door, wall collision, wall cutting, steel, roof and reset");
 // Movement remains immediate, while a quarter turn takes 150 ms.
-game.reset();game.move(1);advance(.075);
+game.reset_regression();game.move(1);advance(.075);
 assert.ok(game.player_x()>x+20);assert.ok(Math.abs(game.player_y()-y)<.01);
 assert.ok(Math.abs(game.saw_angle()-7*Math.PI/4)<.002,"Intermediate 315-degree angle");
 advance(.075);assert.ok(Math.min(Math.abs(game.saw_angle()),Math.abs(game.saw_angle()-2*Math.PI))<.002);
@@ -133,7 +134,7 @@ function nearAngle(d,label){
 function faceAndStop(d){game.move(d);game.move(0);}
 for(const reference of [1,2,3,4]){
  const left=(reference+2)%4+1,right=reference%4+1;
- game.reset();game.move(reference);advance(.35);game.move(0);nearAngle(reference,"Reference facing");
+ game.reset_regression();game.move(reference);advance(.35);game.move(0);nearAngle(reference,"Reference facing");
  faceAndStop(left);advance(.15);nearAngle(left,"Left endpoint");
  assert.equal(game.turn_reference(),reference);
  faceAndStop(right);advance(.15);nearAngle(reference,"Left to right through remembered reference");
@@ -151,10 +152,10 @@ for(const reference of [1,2,3,4]){
  faceAndStop(left);advance(.15);nearAngle(left,"New reference left endpoint");
  faceAndStop(right);advance(.15);nearAngle(opposite,"Latest perpendicular movement replaces old reference");
 }
-game.reset();assert.equal(game.turn_reference(),0);
+game.reset_regression();assert.equal(game.turn_reference(),0);
 console.log("PASS remembered forward and return swings, early reversal and reference changes on all axes");
 // Swing across the north-facing wall without moving the character or holding Up.
-game.reset();travel(3,111.22);travel(4,108.42);
+game.reset_regression();travel(3,111.22);travel(4,108.42);
 faceAndStop(3);advance(.15);
 const swingX=game.player_x(),swingY=game.player_y();
 const wallX=Math.floor(swingX/4),wallY=Math.floor((swingY-48)/4);
@@ -164,7 +165,7 @@ assert.equal(game.terrain_at(wallX,wallY),0,"Forward sweep cuts through north wa
 assert.equal(game.player_x(),swingX);assert.equal(game.player_y(),swingY);
 game.press(0);
 // Stop the body outside the south wall; swing the saw without translating.
-game.reset();travel(3,111.22);travel(4,108.42);
+game.reset_regression();travel(3,111.22);travel(4,108.42);
 travel(1,6.42);advance(.2);
 game.move(4);game.move(0);advance(.075);
 const sx=game.player_x(),sy=game.player_y();
@@ -181,14 +182,14 @@ console.log("PASS shortest turn, immediate movement, real diagonal cutting and O
 // A 24-unit blade and 19.5-unit body have less clearance than before.
 // Test the actual narrower cut with motor off, without drilling assistance.
 function prepareNorthSlit(){
- game.reset();travel(3,112);travel(4,110);advance(.3);
+ game.reset_regression();travel(3,112);travel(4,110);advance(.3);
  game.press(1);advance(.05);game.press(0);
  assert.ok(game.terrain_cut_count()>0,"North slit cut");
  assert.equal(game.terrain_at(289,257),0,"North slit left edge");
  assert.equal(game.terrain_at(295,257),1,"North slit adjacent wall remains");
 }
 function prepareEastSlit(){
- game.reset();travel(3,320);travel(4,270);game.move(1);game.move(0);advance(.3);
+ game.reset_regression();travel(3,320);travel(4,270);game.move(1);game.move(0);advance(.3);
  game.press(1);advance(.05);game.press(0);
  assert.ok(game.terrain_cut_count()>0,"East slit cut");
  assert.equal(game.terrain_at(252,227),0,"East slit upper edge");
@@ -209,15 +210,15 @@ assert.equal(game.terrain_cut_count(),slitCut,"Motor off: no extra widening");
 console.log("PASS slender straight slits and real offset clearance with motor off");
 for(const dt of [1/120,1/60,1/30,.035]){
  game.start_bot();let steps=0;while(game.running_bot()&&steps++<20000)game.step(dt);
- assert.equal(game.bot_result(),1);assert.equal(game.cut_count(),game.count());
+ assert.equal(game.bot_result(),1);assert.equal(game.cut_count(),game.count());assert.equal(game.remaining(),0);assert.equal(game.level_complete(),1);
  assert.ok(game.terrain_cut_count()>0);
  assert.equal(game.collision_storage_ok(),1);
  console.log("PASS dt="+dt+": "+game.cut_count()+"/"+game.count());
 }
 
-game.reset();
+game.reset_regression();
 assert.equal(game.animation_layer(),0);
-assert.equal(game.texture_layers(),4);
+assert.equal(game.texture_layers(),5);
 assert.equal(game.instance_stride(),16);
 game.move_axes(1,0,1);
 for(let i=0;i<3;i++)game.step(1/120);
@@ -240,7 +241,7 @@ game.move(0);assert.equal(game.animation_layer(),0,"Idle uses independent textur
 console.log("PASS tick-based shared animation, textured instance and draw independence");
 
 function sampleTimeScale(scale){
- game.reset();game.set_saw_enabled(1);game.move_axes(1,0,1);game.press(1);
+ game.reset_regression();game.set_saw_enabled(1);game.move_axes(1,0,1);game.press(1);
  const x=game.player_x();
  for(let i=0;i<12;++i)game.step(scale/120);
  return {distance:game.player_x()-x,cursor:game.animation_position(),time:game.time_value()};
@@ -268,7 +269,8 @@ assert.equal(game.collision_storage_ok(),1);
 console.log("PASS moving destructible enemy and read-only draw");
 
 // Normal play uses the larger animated crowd, the original bot keeps its 3 targets.
-game.reset();assert.equal(game.inhabitants(),55);
+game.reset();assert.equal(game.inhabitants(),55);assert.equal(game.remaining(),55);assert.equal(game.level_complete(),0);
+game.render();assert.ok(game.light_count()>=1&&game.light_count()<=8);
 assert.equal(game.collision_storage_ok(),1);
 const walkers=Array.from({length:50},(_,i)=>[game.enemy_x(i+5),game.enemy_y(i+5),game.enemy_animation(i+5)]);
 const standing=[game.enemy_x(4),game.enemy_y(4)];

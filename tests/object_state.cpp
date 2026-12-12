@@ -43,6 +43,15 @@ int main(){
     assert(sink.sprites==2&&sink.rectangles==0&&sink.quads>0);
     assert(player.position().x==position.x&&player.position().y==position.y);
     assert(player.animationPosition()==cursor&&saw.phase()==phase);
+    // New normal-play body collision uses the existing destructible geometry.
+    collision.reset();particles.reset();player.reset();saw.reset(player.position());saw.setEnabled(true);
+    collision.world().addGridObject({game::SpawnX+45,game::SpawnY-10},game::Robot,20,20,2,true,[](int,int){return 1u;});
+    player.setMovement(1,0,1);
+    for(int i=0;i<48;++i){saw.update(game::FixedDt,1,0,false);player.update(game::FixedDt,saw,false);}
+    assert(player.position().x<=game::SpawnX+45-game::BodyHalfExtent+.01);
+    saw.press(true);
+    for(int i=0;i<48;++i){saw.update(game::FixedDt,1,0,false);player.update(game::FixedDt,saw,true);saw.finishStep(game::FixedDt,false);}
+    assert(saw.robotCount()>0&&player.position().x>game::SpawnX+65);
     game::WalkAnimation normal,slow;
     for(int i=0;i<12;++i){
         normal.update(game::FixedDt,true,true);
@@ -64,6 +73,11 @@ int main(){
     building.draw(roofSink);assert(roofSink.quads==2);
 
     static game::Renderer renderer;
+    renderer.begin({800,600});renderer.light({800,600},100,0xffaa55,.8f);
+    assert(renderer.lightsSize()==1);
+    const auto* light=static_cast<const game::LightInstance*>(renderer.lightData());
+    assert(light[0].x==480&&light[0].y==270&&light[0].radius==100);
+    renderer.light({0,0},10,0xffffff,1);assert(renderer.lightsSize()==1);
     for(double fraction : {0.0,0.25,0.49,0.51,0.75}){
         renderer.begin({800+fraction,600+fraction});
         const auto view=renderer.view();

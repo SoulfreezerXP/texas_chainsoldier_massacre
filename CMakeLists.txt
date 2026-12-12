@@ -19,7 +19,7 @@ add_custom_command(
     OUTPUT "${HTML_FILE}"
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_wasm.py"
         "${CMAKE_CURRENT_SOURCE_DIR}/web/template.html" "${WASM_FILE}" "${HTML_FILE}"
-    DEPENDS "${WASM_FILE}" web/template.html tools/embed_wasm.py assets/player-idle.png assets/player-walk.png assets/environment.png assets/crowd.png "assets/CHAINSAW OVERDRIVE.mp3"
+    DEPENDS "${WASM_FILE}" web/template.html tools/embed_wasm.py assets/player-idle.png assets/player-walk.png assets/environment.png assets/crowd.png assets/effects.png "assets/CHAINSAW OVERDRIVE.mp3"
     VERBATIM)
 add_custom_target(game ALL DEPENDS "${HTML_FILE}")
 enable_testing()

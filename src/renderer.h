@@ -4,7 +4,7 @@
 
 namespace game {
 // Texture array resource dimensions; no object-specific animation data.
-constexpr int SheetWidth=1024,SheetHeight=512,SheetLayers=4;
+constexpr int SheetWidth=1024,SheetHeight=512,SheetLayers=5;
 struct SpriteFrame { int layer,x,y,width,height; };
 
 // One CPU submission buffer; the browser owns the actual GPU resource.
@@ -13,9 +13,13 @@ struct Instance {
     float layer,u,v,uw,vh;
 };
 static_assert(sizeof(Instance)==16*sizeof(float));
+struct LightInstance {float x,y,radius,intensity,r,g,b,padding;};
+static_assert(sizeof(LightInstance)==8*sizeof(float));
+constexpr int MaxLights=8;
 class Renderer {
     Instance instances[Max*2]{};
-    int count=0;
+    int count=0,lightCount=0;
+    LightInstance lights[MaxLights]{};
     float cx=0,cy=0;
     bool visible(Bounds b) const {return intersects(b,{cx,cy,cx+W,cy+H});}
     void submit(double x,double y,double w,double h,U color,float alpha,
@@ -33,7 +37,7 @@ class Renderer {
     }
 public:
     void begin(WorldCoordinates position) {
-        count=0;
+        count=lightCount=0;
         // Snap only the presentation camera to the logical pixel grid.
         // World positions and collision geometry retain subpixel precision.
         cx=float(int(clamp(float(position.x-W*.5),0,float(WorldWidth-W))+.5f));
@@ -42,6 +46,13 @@ public:
     Bounds view() const{return {cx,cy,cx+W,cy+H};}
     int size() const{return count;}
     const void* data() const{return instances;}
+    int lightsSize() const{return lightCount;}
+    const void* lightData() const{return lights;}
+    void light(WorldCoordinates p,float radius,U color,float intensity){
+        if(lightCount>=MaxLights||radius<=0||!visible({p.x-radius,p.y-radius,p.x+radius,p.y+radius}))return;
+        lights[lightCount++]={float(p.x-cx),float(p.y-cy),radius,intensity,
+            float(color>>16&255)/255,float(color>>8&255)/255,float(color&255)/255,0};
+    }
     void rect(double x,double y,double w,double h,U color,float alpha=1) {
         if(!visible({x,y,x+w,y+h}))return;
         submit(x,y,w,h,color,alpha,1,0);
@@ -52,12 +63,12 @@ public:
         const double y=q.center.y-q.sine*q.halfWidth-q.cosine*q.halfHeight;
         submit(x,y,2*q.halfWidth,2*q.halfHeight,color,alpha,q.cosine,q.sine);
     }
-    void texturedQuad(const OrientedQuad& q,SpriteFrame frame) {
+    void texturedQuad(const OrientedQuad& q,SpriteFrame frame,float alpha=1) {
         const auto center=q.center;const auto fx=q.cosine,fy=q.sine;
         if(!visible(q.bounds()))return;
         const double x=center.x-fx*q.halfWidth+fy*q.halfHeight;
         const double y=center.y-fy*q.halfWidth-fx*q.halfHeight;
-        submit(x,y,q.halfWidth*2,q.halfHeight*2,0xffffff,1,fx,fy,&frame);
+        submit(x,y,q.halfWidth*2,q.halfHeight*2,0xffffff,alpha,fx,fy,&frame);
     }
     void sprite(WorldCoordinates center,double fx,double fy,SpriteFrame frame) {
         texturedQuad({center,fx,fy,frame.width*.5,frame.height*.5},frame);

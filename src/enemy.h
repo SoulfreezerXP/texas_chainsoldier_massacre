@@ -60,12 +60,27 @@ public:
     void face(){
         const double fx=vertical?0:direction,fy=vertical?direction:0;
         const double a=vertical?(direction>0?HalfPi:3*HalfPi):(direction>0?0:Pi);
-        collision->world().setPose(id,pose().position,a,fx,fy);
+        auto& world=collision->world();const auto old=pose();
+        world.setPose(id,old.position,a,fx,fy);
+        if(world.visit(world.objectBounds(id),id,[&](int chunk){
+            const int tag=world.objects[world.chunks[chunk].objectId].tag;
+            return (tag==PlayerTag||isTerrain(tag))&&world.objectOverlapsChunk(id,chunk);
+        }))world.setPose(id,old.position,old.rotation,old.cosine,old.sine);
     }
     double animationPosition() const{return animation.position();}
     SpriteFrame frame() const{
         const int index=speed>0?1+walkSequence.frames[animation.index()]:0;
         return {3,index*52,variant*52,52,52};
+    }
+    bool alive() const{
+        if(!valid())return false;
+        if(!damaged())return true;
+        const auto& w=collision->world();const auto& o=pose();
+        for(int i=o.firstChunk;i<o.firstChunk+o.chunkCount;++i){
+            const auto shape=w.chunks[i].layer2;
+            for(int j=shape.first;j<shape.first+shape.count;++j)if(w.quads[j].alive)return true;
+        }
+        return false;
     }
     bool damaged() const{
         const auto& o=pose();
@@ -83,7 +98,7 @@ public:
             direction=-direction;if(!legacy)face();return;
         }
         const Bounds limits=legacy?Bounds{0,0,WorldWidth-24,WorldHeight-28}:Bounds{26,26,WorldWidth-26,WorldHeight-26};
-        const bool moved=collision->tryMove(id,next,limits,isTerrain);
+        const bool moved=collision->tryMove(id,next,limits,[&](int tag){return isTerrain(tag)||(!legacy&&tag==PlayerTag);});
         if(!moved){direction=-direction;if(!legacy)face();}
         if(!legacy)animation.update(dt*.65f,moved,true);
     }

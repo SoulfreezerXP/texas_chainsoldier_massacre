@@ -6,9 +6,10 @@
 struct SawGeometry {
     static constexpr int Start=11, End=69, HalfWidth=12;
     static constexpr int Width=End-Start, Height=2*HalfWidth;
-    static constexpr int TipCenter=Width-HalfWidth;
+    static constexpr int BarHalfWidth=10;
+    static constexpr int TipCenter=Width-BarHalfWidth;
     static constexpr int HousingLength=16;
-    static constexpr double ToothRadius=HalfWidth-2.5;
+    static constexpr double ToothRadius=BarHalfWidth-2.5;
     static constexpr double ToothStraight=TipCenter-HousingLength;
     static constexpr double ToothArc=3.14159265358979323846*ToothRadius;
     static constexpr double ToothPathLength=2*ToothStraight+ToothArc;
@@ -33,7 +34,9 @@ struct SawGeometry {
     // into the ordinary coarse CollisionShape when the Object is created.
     static unsigned sample(int x,int y) {
         const double dx=x+.5-TipCenter,dy=y+.5-HalfWidth;
-        return dx<=0 || dx*dx+dy*dy<=HalfWidth*HalfWidth ? 0x71838f : 0;
+        const bool housing=x<17;
+        const bool bar=dx<=0?collision::absolute(dy)<BarHalfWidth:dx*dx+dy*dy<=BarHalfWidth*BarHalfWidth;
+        return housing||bar?0x71838f:0;
     }
     static int add(collision::CollisionWorld& world,collision::WorldCoordinates position,int tag) {
         return world.addGridObject(position,tag,Width,Height,1,false,sample,{-Start,HalfWidth});

@@ -7,6 +7,7 @@ namespace game {
 class Player {
     CollisionHandler& collision;
     int id=-1;
+    bool blockPeople=true;
     int movementX=0,movementY=0,direction=0,facing=4;
     int lastHorizontalDirection=0,lastVerticalDirection=4;
     float movementSpeed=0;
@@ -25,7 +26,7 @@ class Player {
     }
     bool tryMoveTo(double x,double y,Saw& saw){
         const Bounds limits{BodyHalfExtent,BodyHalfExtent,WorldWidth-BodyHalfExtent,WorldHeight-BodyHalfExtent};
-        if(!collision.tryMove(id,{x,y},limits,isTerrain))return false;
+        if(!collision.tryMove(id,{x,y},limits,[&](int tag){return isTerrain(tag)||(blockPeople&&tag==Robot);}))return false;
         saw.follow(position());return true;
     }
     void moveAlongPath(double dx,double dy,Saw& saw,bool cutting){
@@ -46,7 +47,8 @@ class Player {
     }
 public:
     constexpr explicit Player(CollisionHandler& handler):collision(handler){}
-    void reset(){
+    void reset(bool collideWithPeople=true){
+        blockPeople=collideWithPeople;
         movementX=movementY=direction=0;facing=4;
         lastHorizontalDirection=0;lastVerticalDirection=4;movementSpeed=0;
         animation.reset();visualX=0;visualY=-1;

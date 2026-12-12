@@ -11,6 +11,7 @@ for placeholder, path in {
     "__PLAYER_WALK__": assets / "player-walk.png",
     "__ENVIRONMENT__": assets / "environment.png",
     "__CROWD__": assets / "crowd.png",
+    "__EFFECTS__": assets / "effects.png",
     "__MUSIC__": assets / "CHAINSAW OVERDRIVE.mp3",
 }.items():
     assert source.count(placeholder) == 1

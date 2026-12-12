@@ -23,7 +23,10 @@ try{
  assert.match(await page.locator("#backend").textContent(),/WebAssembly \/ WebGL 2/);
  await page.waitForFunction(()=>/\b[1-9]\d* FPS\b/.test(document.querySelector("#status").textContent));
  assert.equal(await page.evaluate(()=>window.experiment.saw_enabled()),1);
- assert.equal(await page.evaluate(()=>window.experiment.texture_layers()),4);
+ assert.equal(await page.evaluate(()=>window.experiment.remaining()),55);
+ await page.waitForFunction(()=>document.querySelector('#remaining').textContent==='55 / 55 LEFT');
+ assert.ok(await page.evaluate(()=>window.experiment.light_count()>0));
+ assert.equal(await page.evaluate(()=>window.experiment.texture_layers()),5);
  assert.equal(await page.evaluate(()=>document.querySelector('#game').getContext('webgl2').getTexParameter(document.querySelector('#game').getContext('webgl2').TEXTURE_2D_ARRAY,document.querySelector('#game').getContext('webgl2').TEXTURE_IMMUTABLE_FORMAT)),true);
  assert.equal(await page.locator("#sound").isVisible(),true);
  const assertLayout=async(target)=>{

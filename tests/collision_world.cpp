@@ -153,8 +153,8 @@ int main() {
     }
     assert(quadCount<58&&quadCount>2);
     for(int y=0;y<SawGeometry::Height;++y)for(int x=0;x<SawGeometry::Width;++x) {
-        const double dx=x+.5-46,dy=y+.5-12;
-        const bool expected=dx<=0||dx*dx+dy*dy<=144;
+        const double dx=x+.5-48,dy=y+.5-12;
+        const bool expected=x<17||(dx<=0?std::abs(dy)<10:dx*dx+dy*dy<=100);
         expectedArea+=expected;
         assert(world.objectOverlapsQuad(saw,axisAligned(111+x+.25,88+y+.25,.5,.5))==expected);
     }
@@ -172,9 +172,9 @@ int main() {
     const auto top=tooth(SawGeometry::ToothStraight);
     const auto tip=tooth(SawGeometry::ToothStraight+SawGeometry::ToothArc*.5);
     const auto bottom=tooth(SawGeometry::ToothStraight+SawGeometry::ToothArc);
-    assert(near(top.x,46)&&near(top.y,2.5));
+    assert(near(top.x,48)&&near(top.y,4.5));
     assert(near(tip.x,55.5)&&near(tip.y,12));
-    assert(near(bottom.x,46)&&near(bottom.y,21.5));
+    assert(near(bottom.x,48)&&near(bottom.y,19.5));
     for(double d=0;d<=SawGeometry::ToothPathLength;d+=.1) {
         const auto q=tooth(d);
         // Every sampled cell touched by a two-unit decorative tooth is occupied.

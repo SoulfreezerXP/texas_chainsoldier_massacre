@@ -72,6 +72,17 @@ public:
     template<class Target>
     void drawOverhead(Target& renderer) const{building.draw(renderer);}
     int inhabitants() const{return enemyCount;}
+    int remaining() const{int count=0;for(int i=0;i<enemyCount;++i)if(enemies[i].alive())++count;return count;}
+    template<class Target>
+    void drawLights(Target& renderer) const{
+        renderer.light({1280,1075},200,0xffba70,.92f);
+        renderer.light({1648,853},175,0x8db6ce,.52f);
+        if(!building.roofVisible()){
+            renderer.light({1170,920},240,0xffcc89,.84f);
+            renderer.light({1270,680},205,0xffe0b0,.7f);
+            renderer.light({1430,720},170,0xa6c9e6,.56f);
+        }
+    }
     double enemyX(int i) const{return i>=0&&i<enemyCount&&enemies[i].valid()?enemies[i].pose().position.x:0;}
     double enemyY(int i) const{return i>=0&&i<enemyCount&&enemies[i].valid()?enemies[i].pose().position.y:0;}
     double enemyAnimation(int i) const{return i>=0&&i<enemyCount?enemies[i].animationPosition():0;}
@@ -92,6 +103,15 @@ public:
     template<class Target>
     void drawBackground(Target& renderer) const{
         tileArea(renderer,0,0,int(WorldWidth),int(WorldHeight),{2,0,0,192,192});
+        const auto view=renderer.view();
+        for(int y=int(view.top/80)*80;y<view.bottom;y+=80)for(int x=int(view.left/80)*80;x<view.right;x+=80){
+            const U seed=U(x+23)*73856093u^U(y+31)*19349663u;
+            const int gx=x+int(seed%49),gy=y+int((seed>>9)%49);
+            if((gx>970&&gx<1590&&gy>530&&gy<1070)||(gx>1190&&gx<1370&&gy>=1010))continue;
+            if(gx>1580&&gx<1720&&gy>790&&gy<912)continue;
+            const int size=18+int((seed>>15)%19);
+            renderer.texturedQuad(axisAligned(gx,gy,size,size),{4,int(seed%4)*64,112,64,64});
+        }
         tileArea(renderer,1216,1040,128,560,{2,192,0,128,128});
         tileArea(renderer,1000,560,560,480,{2,192,128,128,128});
         tileArea(renderer,1016,576,316,224,{2,320,0,128,128});

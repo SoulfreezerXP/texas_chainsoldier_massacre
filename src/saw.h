@@ -10,11 +10,11 @@ class CutEffect {
     int removed=0,dug=0;
     float load=0;
     float rnd(){rng^=rng<<13;rng^=rng>>17;rng^=rng<<5;return float(rng>>8)/16777216.f;}
-    void emit(ParticleSystem& particles,double fx,double fy,float x,float y,U c,float size,bool oil){
+    void emit(ParticleSystem& particles,double fx,double fy,float x,float y,U c,float size,ParticleKind kind){
         if(particles.size()>=Max)return;
         const float a=rnd()*6.2831853f,speed=40+rnd()*170;
         particles.emit(x,y,float(cosine(a)*speed+fx*50),float(sine(a)*speed+fy*50),
-                       .35f+rnd()*.8f,size,c,oil);
+                       .35f+rnd()*.8f,size,c,kind);
     }
 public:
     void reset(){rng=872341u;removed=dug=0;load=0;}
@@ -27,11 +27,12 @@ public:
         load=1;
         const float x=float(transformed.center.x),y=float(transformed.center.y);
         if(isCuttableTerrain(tag)){
-            ++dug;emit(particles,fx,fy,x,y,tag==Wood?0xb18a61:0x9a7049,2+rnd()*3,false);
+            ++dug;emit(particles,fx,fy,x,y,tag==Wood?0xb18a61:0x9a7049,2+rnd()*3,ParticleKind::Debris);
         }else if(tag==Robot){
-            ++removed;emit(particles,fx,fy,x-1,y-1,q.color,2,false);
-            constexpr U colors[]={0x631016,0x9b1521,0xc6202d,0xe43b40};
-            for(int k=0;k<12;++k)emit(particles,fx,fy,x-1,y-1,colors[k%4],1.5f+rnd()*2.5f,true);
+            ++removed;
+            if(removed%4==0)emit(particles,fx,fy,x,y,q.color,2,ParticleKind::Debris);
+            for(int k=0;k<4;++k)emit(particles,fx,fy,x,y,0xb12b36,2+rnd()*4,ParticleKind::Blood);
+            if(removed%23==0)emit(particles,fx,fy,x,y,0xd2c3a2,4+rnd()*3,ParticleKind::Fragment);
         }
     }
 };
@@ -145,13 +146,13 @@ public:
     template<class Target>
     void draw(Target& renderer) const {
         if(!enabled)return;
-        // Authored artwork follows the original 58 x 24 cutting envelope.
+        // The 58 x 24 envelope contains a narrower 20-unit guide bar.
         const auto& o=pose();
         const double lx=SawGeometry::Width*.5-o.pivot.x,ly=SawGeometry::Height*.5-o.pivot.y;
         renderer.texturedQuad({{o.position.x+o.cosine*lx-o.sine*ly,
                                 o.position.y+o.sine*lx+o.cosine*ly},
                                o.cosine,o.sine,SawGeometry::Width*.5,SawGeometry::Height*.5},
-                              {2,0,440,2*SawGeometry::Width,2*SawGeometry::Height});
+                              {4,0,0,4*SawGeometry::Width,4*SawGeometry::Height});
         const auto sawRect=[&](double x,double y,double w,double h,U color){
             const auto& o=world().objects[id];
             const double lx=x-o.pivot.x+w*.5,ly=y-o.pivot.y+h*.5;

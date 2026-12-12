@@ -40,7 +40,7 @@ class Game {
 public:
     void reset(bool regression=false){
         bot=false;botStage=result=0;clockTime=0;
-        collision.reset();particles.reset();player.reset();saw.reset(player.position());scene.reset(regression);scene.updateBuilding(player.position());
+        collision.reset();particles.reset();player.reset(!regression);saw.reset(player.position());scene.reset(regression);scene.updateBuilding(player.position());
     }
     void move(int x,int y,int target){if(!bot)player.setMovement(x,y,target);}
     void press(bool value){if(!bot)saw.press(value);}
@@ -84,6 +84,12 @@ public:
         saw.draw(renderer);
         particles.draw(renderer);
         scene.drawOverhead(renderer);
+        scene.drawLights(renderer);
+        renderer.light(player.position(),290,0xffdcb1,.72f);
+        if(active()){
+            const auto& p=saw.pose();
+            renderer.light({p.position.x+p.cosine*48,p.position.y+p.sine*48},95,0xff8c38,.2f+.7f*saw.motorLoad());
+        }
         return renderer.size();
     }
 };
@@ -96,6 +102,7 @@ static constinit Game gameInstance{};
 using namespace game;
 extern "C" {
 void reset(){gameInstance.reset();}
+void reset_regression(){gameInstance.reset(true);}
 void move_axes(int x,int y,int target){gameInstance.move(x,y,target);}
 void move(int d){move_axes(d==1?1:d==3?-1:0,d==2?1:d==4?-1:0,d);}
 int movement_x(){return gameInstance.getPlayer().axisX();}
@@ -115,6 +122,8 @@ double enemy_x(int i){return gameInstance.getScene().enemyX(i);}
 double enemy_y(int i){return gameInstance.getScene().enemyY(i);}
 double enemy_animation(int i){return gameInstance.getScene().enemyAnimation(i);}
 int inhabitants(){return gameInstance.getScene().inhabitants();}
+int remaining(){return gameInstance.getScene().remaining();}
+int level_complete(){return gameInstance.getScene().remaining()==0;}
 int cut_count(){return gameInstance.getSaw().robotCount();}
 int terrain_cut_count(){return gameInstance.getSaw().terrainCount();}
 int bot_result(){return gameInstance.botResult();}
@@ -161,6 +170,8 @@ int texture_height(){return SheetHeight;}
 int texture_layers(){return SheetLayers;}
 int instance_stride(){return sizeof(Instance)/sizeof(float);}
 const void* instance_data(){return gameInstance.getRenderer().data();}
+int light_count(){return gameInstance.getRenderer().lightsSize();}
+const void* light_data(){return gameInstance.getRenderer().lightData();}
 void step(float dt){gameInstance.update(dt);}
 int render(){return gameInstance.draw();}
 }

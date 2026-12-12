@@ -242,9 +242,9 @@ public:
     // retained as collision state. Greedy rectangles cover all occupied units.
     // sample(x,y) returns a nonzero color for occupied units, zero for holes.
     template<class Sample>
-    int addGridObject(WorldCoordinates position,int tag,int width,int height,int unit,bool destructible,Sample sample) {
+    int addGridObject(WorldCoordinates position,int tag,int width,int height,int unit,bool destructible,Sample sample,WorldCoordinates pivot={0,0}) {
         if(unit<=0||ChunkSize%unit||width<=0||height<=0||width%unit||height%unit) { failed=true;return -1; }
-        const int id=beginObject(position,tag,width,height,{0,0});
+        const int id=beginObject(position,tag,width,height,pivot);
         if(id<0) return id;
         const auto& object=objects[id];
         for(int chunk=object.firstChunk;chunk<object.firstChunk+object.chunkCount;++chunk) {

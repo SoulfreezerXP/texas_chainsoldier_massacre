@@ -1,5 +1,6 @@
 // Top-down experiment: movement and destruction over a geometric collision world.
 #include "collision_world.h"
+#include "saw_geometry.h"
 
 using namespace collision;
 using U = unsigned;
@@ -30,7 +31,6 @@ constexpr float SpawnX=1280,SpawnY=1190;
 // Immediate high starting speed, then a short acceleration ramp.
 constexpr float StartSpeed=Speed*(8.f/9.f),Acceleration=(Speed-StartSpeed)/.05f;
 constexpr float Pi=3.14159265358979323846f,HalfPi=Pi*.5f,TurnSpeed=HalfPi/.15f;
-constexpr double SawStart=11,SawEnd=65,SawHalfWidth=17;
 // Initial test resolution in world units, not a fixed angular increment.
 constexpr double MaxAngularPointTravel=1.0;
 enum ObjectTag { Wood=1, Steel=2, Furniture=3, Robot=4, Player=5, Saw=6 };
@@ -258,8 +258,7 @@ void reset(){
         {PlayerWidth*.5,PlayerHeight*.5},
         {PlayerWidth*.5-BodyHalfExtent,PlayerHeight*.5-BodyHalfExtent,
          PlayerWidth*.5+BodyHalfExtent,PlayerHeight*.5+BodyHalfExtent});
-    sawObject=world.addRectangle({px,py},Saw,SawEnd-SawStart,SawHalfWidth*2,
-        {-SawStart,SawHalfWidth},{0,0,SawEnd-SawStart,SawHalfWidth*2});
+    sawObject=SawGeometry::add(world,{px,py},Saw);
     syncSawPose();
     for(int i=0;i<22*30*4;++i)sprite[i]=0;
     // Keep the original house footprint and holes, without overlapping walls.
@@ -305,6 +304,8 @@ int collision_storage_ok(){return !world.failed;}
 int collision_object_count(){return world.objectCount;}
 int collision_chunk_count(){return world.chunkCount;}
 int fine_chunk_count(){return world.fineChunkCount();}
+int saw_quad_count(){const auto& o=world.objects[sawObject];int n=0;for(int i=o.firstChunk;i<o.firstChunk+o.chunkCount;++i)n+=world.activeShape(i).count;return n;}
+int saw_contains_local(double x,double y){return world.objectOverlapsQuad(sawObject,{{px+forwardX*x-forwardY*y,py+forwardY*x+forwardX*y},forwardX,forwardY,.001,.001});}
 double player_object_width(){return world.objects[playerObject].width;}
 double player_object_height(){return world.objects[playerObject].height;}
 int player_chunk_count(){return world.objects[playerObject].chunkCount;}
@@ -370,9 +371,27 @@ int render(){
     localRect(-5,-17,16,6,0xc8956e);localRect(-5,11,16,6,0xd6a47b);
     localRect(1,-8,15,16,0xd6a47b);localRect(-1,-8,6,16,0xc3a36a);localRect(12,-8,3,16,0x171b20);
     if(sawEnabled){
-    localRect(11,-12,19,24,0xc68a35);localRect(27,-9,38,18,0x71838f);
-    localRect(29,-5,34,10,0xc4d1d6);
-    for(int i=0;i<6;++i){float x=28+(i*6+(active()?int(clockTime*85)%6:0))%36;localRect(x,-11,3,3,0x26323b);localRect(x,8,3,3,0x26323b);}
+        // Draw the same prepared silhouette that participates in cutting.
+        // Decorative details stay inside it and do not change collision.
+        const auto& saw=world.objects[sawObject];
+        for(int chunk=saw.firstChunk;chunk<saw.firstChunk+saw.chunkCount;++chunk){
+            const auto shape=world.activeShape(chunk);
+            for(int i=shape.first;i<shape.first+shape.count;++i)
+                drawWorldQuad(world.worldQuad(chunk,world.quads[i]),0x34434c);
+        }
+        localRect(11,-12,19,24,0xc68a35);
+        localRect(27,-12,21,24,0x71838f);
+        // Inset semicircular metal face, sampled in the same local units.
+        for(int x=48;x<62;++x){
+            int half=0;
+            while((x+.5-48)*(x+.5-48)+(half+.5)*(half+.5)<=14*14)++half;
+            if(half)localRect(x,-half,1,2*half,0x71838f);
+        }
+        localRect(29,-5,25,10,0xc4d1d6);
+        for(int i=0;i<4;++i){
+            const float x=28+(i*6+(active()?int(clockTime*85)%6:0))%20;
+            localRect(x,-16,2,2,0xaab8c0);localRect(x,14,2,2,0xaab8c0);
+        }
     }
     for(int i=0;i<np;++i){auto p=parts[i];rect(p.x,p.y,p.size,p.size,p.color,min(1,p.life*3));}
     return ni;

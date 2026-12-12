@@ -1,4 +1,5 @@
 #include "../src/collision_world.h"
+#include "../src/saw_geometry.h"
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -137,5 +138,35 @@ int main() {
     assert(world.objects[sparse].chunkCount==4);
     for(int i=1;i<4;++i) assert(world.chunks[i].layer1.count==0&&world.chunks[i].layer2.count==0);
     assert(!world.objectOverlapsQuad(sparse,axisAligned(40,40,4,4))&&!world.failed);
+    // The same authored chainsaw shape as the playable experiment.
+    world.clear();
+    const int saw=SawGeometry::add(world,{100,100},6);
+    const auto& blade=world.objects[saw];
+    assert(blade.width==54&&blade.height==34&&blade.chunkCount==4&&!world.failed);
+    int quadCount=0;double area=0,expectedArea=0;
+    for(int i=0;i<blade.chunkCount;++i) {
+        const auto& chunk=world.chunks[i];
+        assert(chunk.layer2.count==0);
+        quadCount+=chunk.layer1.count;
+        for(int j=chunk.layer1.first;j<chunk.layer1.first+chunk.layer1.count;++j)
+            area+=world.quads[j].width*world.quads[j].height;
+    }
+    assert(quadCount<54&&quadCount>4);
+    for(int y=0;y<SawGeometry::Height;++y)for(int x=0;x<SawGeometry::Width;++x) {
+        const double dx=x+.5-37,dy=y+.5-17;
+        const bool expected=dx<=0||dx*dx+dy*dy<=289;
+        expectedArea+=expected;
+        assert(world.objectOverlapsQuad(saw,axisAligned(111+x+.25,83+y+.25,.5,.5))==expected);
+    }
+    assert(area==expectedArea);
+    assert(!world.objectOverlapsQuad(saw,axisAligned(164,83,1,1)));
+    assert(world.objectOverlapsQuad(saw,axisAligned(164,99,1,1)));
+    world.setPose(saw,{300,300},.7853981633974483,diagonal,diagonal);
+    for(int y=0;y<34;++y)for(int x=0;x<54;++x) {
+        const double lx=11+x+.5,ly=y+.5-17;
+        const OrientedQuad probe{{300+diagonal*(lx-ly),300+diagonal*(lx+ly)},diagonal,diagonal,.2,.2};
+        assert(world.objectOverlapsQuad(saw,probe)==(SawGeometry::sample(x,y)!=0));
+    }
+    std::printf("PASS rounded chainsaw geometry: %d merged quads, %.0f occupied unit cells\\n",quadCount,area);
     std::puts("PASS SAT, Bresenham, angular steps, ObjectChunk registration, explicit extents and two-layer destruction");
 }

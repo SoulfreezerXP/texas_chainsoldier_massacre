@@ -12,7 +12,7 @@ add_custom_command(
         -ffreestanding -fno-exceptions -fno-rtti -nostdlib
         -Wl,--no-entry -Wl,--export-all -Wl,--allow-undefined -Wl,--strip-all
         "${CMAKE_CURRENT_SOURCE_DIR}/src/experiment.cpp" -o "${WASM_FILE}"
-    DEPENDS src/experiment.cpp src/collision_world.h
+    DEPENDS src/experiment.cpp src/collision_world.h src/saw_geometry.h
     VERBATIM)
 add_custom_command(
     OUTPUT "${HTML_FILE}"
@@ -28,7 +28,7 @@ add_custom_command(
     OUTPUT "${COLLISION_TEST}"
     COMMAND "${WASM_CLANG}" -std=c++23 -O2 -Wall -Wextra -Werror
         "${CMAKE_CURRENT_SOURCE_DIR}/tests/collision_world.cpp" -o "${COLLISION_TEST}"
-    DEPENDS tests/collision_world.cpp src/collision_world.h
+    DEPENDS tests/collision_world.cpp src/collision_world.h src/saw_geometry.h
     VERBATIM)
 add_custom_target(collision_world_tests ALL DEPENDS "${COLLISION_TEST}")
 add_test(NAME collision_world COMMAND "${COLLISION_TEST}")

@@ -21,7 +21,7 @@ class Game {
     ParticleSystem particles;
     Player player{collision};
     Saw saw{collision,particles};
-    Scene scene{collision.world()};
+    Scene scene{collision};
     Renderer renderer;
     bool bot=false;
     int botStage=0,result=0;
@@ -66,6 +66,7 @@ public:
         for(int k=0;k<steps;++k){
             clockTime+=h;
             if(bot)updateBot();
+            else scene.update(h);
             saw.update(h,player.facingDirection(),player.turnReference(),bot);
             player.update(h,saw,active());
             saw.finishStep(h,bot);
@@ -75,9 +76,9 @@ public:
     int draw(){
         renderer.begin(player.position());
         scene.drawBackground(renderer);
-        scene.drawTerrainAndRobots(renderer,false);
+        scene.drawTerrain(renderer);
         particles.drawStains(renderer);
-        scene.drawTerrainAndRobots(renderer,true);
+        scene.drawEnemies(renderer);
         player.draw(renderer);
         saw.draw(renderer);
         particles.draw(renderer);
@@ -107,6 +108,7 @@ void start_bot(){gameInstance.startBot();}
 int active(){return gameInstance.active();}
 int running_bot(){return gameInstance.runningBot();}
 int count(){return gameInstance.getScene().robotCells();}
+double enemy_x(int i){return gameInstance.getScene().enemyX(i);}
 int cut_count(){return gameInstance.getSaw().robotCount();}
 int terrain_cut_count(){return gameInstance.getSaw().terrainCount();}
 int bot_result(){return gameInstance.botResult();}

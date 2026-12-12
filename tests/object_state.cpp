@@ -12,6 +12,7 @@ struct TextSink {
     int quads=0;
     void rect(double,double,double,double,game::U,float=1){++rectangles;}
     void quad(const collision::OrientedQuad&,game::U,float=1){++quads;}
+    void texturedQuad(const collision::OrientedQuad&,game::SpriteFrame){++quads;}
     void sprite(collision::WorldCoordinates,double,double,game::SpriteFrame){++sprites;}
 };
 }

@@ -4,7 +4,7 @@
 
 namespace game {
 // Texture array resource dimensions; no object-specific animation data.
-constexpr int SheetWidth=208,SheetHeight=104,SheetLayers=2;
+constexpr int SheetWidth=208,SheetHeight=104,SheetLayers=3;
 struct SpriteFrame { int layer,x,y,width,height; };
 
 // One CPU submission buffer; the browser owns the actual GPU resource.
@@ -50,12 +50,15 @@ public:
         const double y=q.center.y-q.sine*q.halfWidth-q.cosine*q.halfHeight;
         submit(x,y,2*q.halfWidth,2*q.halfHeight,color,alpha,q.cosine,q.sine);
     }
-    void sprite(WorldCoordinates center,double fx,double fy,SpriteFrame frame) {
-        const OrientedQuad q{center,fx,fy,frame.width*.5,frame.height*.5};
+    void texturedQuad(const OrientedQuad& q,SpriteFrame frame) {
+        const auto center=q.center;const auto fx=q.cosine,fy=q.sine;
         if(!visible(q.bounds()))return;
         const double x=center.x-fx*q.halfWidth+fy*q.halfHeight;
         const double y=center.y-fy*q.halfWidth-fx*q.halfHeight;
-        submit(x,y,frame.width,frame.height,0xffffff,1,fx,fy,&frame);
+        submit(x,y,q.halfWidth*2,q.halfHeight*2,0xffffff,1,fx,fy,&frame);
+    }
+    void sprite(WorldCoordinates center,double fx,double fy,SpriteFrame frame) {
+        texturedQuad({center,fx,fy,frame.width*.5,frame.height*.5},frame);
     }
 };
 } // namespace game

@@ -6,13 +6,11 @@ and references its geometry by ID in the shared CollisionWorld. The Player
 owns its movement intent and animation cursor. The Saw owns its motor, rotation,
 chain and cut-emission policy. The CollisionHandler handles generic collision
 queries and constrained pose changes, with a blocking predicate supplied by gameplay.
-ParticleSystem owns live particles and stains. Scene owns level setup and
-provisional environment graphics. Game coordinates simulation and render order.
-Renderer collects instances without updating the game. The browser uploads two
+ParticleSystem owns live particles and stains. Scene owns level setup, environment art, and three Enemy objects. Each enemy owns a short patrol and retains the original destructible geometry. Game coordinates simulation and render order.
+Renderer collects instances without updating the game. The browser uploads three
 same-sized sprite-sheet layers once into a WebGL 2 texture array; frame selection
 uses numeric layer and rectangle data. Canvas fallback uses the same sheets.
-The provisional player sheets reproduce the previous procedural rectangle art
-with eight sampled walk poses. They are original placeholder assets, not final art.
+The original demo artwork uses two player sheets and one environment sheet, with eight walk poses. Furniture and walls sample texture regions only for surviving collision cells. The saw texture fits its original cutting envelope; chain teeth remain independently animated.
 No runtime atlas packing, generic FSM, RK4, render interpolation or old engine code.
 
 The fixed production simulation rate is 120 Hz. Input events are drained in
@@ -22,8 +20,7 @@ One-shot gameplay actions will need their own explicit edge semantics when added
 The step API still accepts variable dt for the existing bot tests. Existing
 movement and cutting algorithms, including straight drilling assistance, are
 preserved. Player visual facing still follows the saw as in the previous demo;
-static terrain and robots are managed as scene geometry, not yet independent
-behavioral classes. No claim of final architecture or measured performance.
+static terrain remains scene geometry. The three humanoid targets patrol horizontally within a short range and stop on damage. The regression bot keeps the original fixed target positions. No claim of final architecture or measured performance.
 
 ## State and presentation
 

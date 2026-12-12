@@ -30,8 +30,8 @@ public:
             ++dug;emit(particles,fx,fy,x,y,tag==Wood?0xb18a61:0x9a7049,2+rnd()*3,false);
         }else if(tag==Robot){
             ++removed;emit(particles,fx,fy,x-1,y-1,q.color,2,false);
-            constexpr U colors[]={0x641d17,0x9e2f20,0xd24928,0xee7250};
-            for(int k=0;k<12;++k)emit(particles,fx,fy,x-1,y-1,colors[k%4],1+rnd()*2,true);
+            constexpr U colors[]={0x631016,0x9b1521,0xc6202d,0xe43b40};
+            for(int k=0;k<12;++k)emit(particles,fx,fy,x-1,y-1,colors[k%4],1.5f+rnd()*2.5f,true);
         }
     }
 };
@@ -145,16 +145,13 @@ public:
     template<class Target>
     void draw(Target& renderer) const {
         if(!enabled)return;
-        // Draw the same prepared silhouette that participates in cutting.
-        // Decorative details stay inside it and do not change collision.
-        const auto& saw=world().objects[id];
-        for(int chunk=saw.firstChunk;chunk<saw.firstChunk+saw.chunkCount;++chunk){
-            const auto shape=world().activeShape(chunk);
-            for(int i=shape.first;i<shape.first+shape.count;++i)
-                renderer.quad(world().worldQuad(chunk,world().quads[i]),0x34434c);
-        }
-        // All artwork uses the actual Saw Object transform. These small
-        // inset decorations never extend the cutting silhouette.
+        // Authored artwork follows the original 58 x 24 cutting envelope.
+        const auto& o=pose();
+        const double lx=SawGeometry::Width*.5-o.pivot.x,ly=SawGeometry::Height*.5-o.pivot.y;
+        renderer.texturedQuad({{o.position.x+o.cosine*lx-o.sine*ly,
+                                o.position.y+o.sine*lx+o.cosine*ly},
+                               o.cosine,o.sine,SawGeometry::Width*.5,SawGeometry::Height*.5},
+                              {2,0,80,SawGeometry::Width,SawGeometry::Height});
         const auto sawRect=[&](double x,double y,double w,double h,U color){
             const auto& o=world().objects[id];
             const double lx=x-o.pivot.x+w*.5,ly=y-o.pivot.y+h*.5;
@@ -162,22 +159,8 @@ public:
                             o.position.y+o.sine*lx+o.cosine*ly},
                            o.cosine,o.sine,w*.5,h*.5},color);
         };
-        constexpr int inset=3;
-        constexpr int faceRadius=SawGeometry::HalfWidth-inset;
-        sawRect(SawGeometry::HousingLength,inset,
-                SawGeometry::TipCenter-SawGeometry::HousingLength,2*faceRadius,0x71838f);
-        for(int x=SawGeometry::TipCenter;x<SawGeometry::TipCenter+faceRadius;++x){
-            int half=0;
-            while((x+.5-SawGeometry::TipCenter)*(x+.5-SawGeometry::TipCenter)
-                  +(half+.5)*(half+.5)<=faceRadius*faceRadius)++half;
-            if(half)sawRect(x,SawGeometry::HalfWidth-half,1,2*half,0x71838f);
-        }
-        sawRect(SawGeometry::HousingLength+2,SawGeometry::HalfWidth-3,
-                SawGeometry::TipCenter-SawGeometry::HousingLength+2,6,0xc4d1d6);
         for(int i=0;i<toothCount;++i)
             sawRect(teeth[i].x-1,teeth[i].y-1,2,2,0xd3dde2);
-        sawRect(0,3,SawGeometry::HousingLength,18,0xc68a35);
-        sawRect(2,5,5,14,0x38434b);
     }
 };
 } // namespace game

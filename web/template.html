@@ -30,7 +30,7 @@ try {
 const bytes=Uint8Array.from(atob(WASM_BASE64),c=>c.charCodeAt(0));
 const {instance}=await WebAssembly.instantiate(bytes,{env:{sine:Math.sin,cosine:Math.cos}}),e=instance.exports;
 // Load authored sheet layers once, before starting the game loop.
-const sheets=await Promise.all(["__PLAYER_IDLE__","__PLAYER_WALK__"].map(encoded=>new Promise((resolve,reject)=>{
+const sheets=await Promise.all(["__PLAYER_IDLE__","__PLAYER_WALK__","__ENVIRONMENT__"].map(encoded=>new Promise((resolve,reject)=>{
     const image=new Image();image.onload=()=>resolve(image);image.onerror=()=>reject(Error("Sprite sheet failed to load"));
     image.src="data:image/png;base64,"+encoded;
 })));
@@ -48,7 +48,7 @@ void main(){vec2 corner=vec2(float(gl_VertexID%2),float(gl_VertexID/2));uv=regio
 gl.attachShader(p,shader(gl.FRAGMENT_SHADER,`#version 300 es
 precision highp float;precision highp sampler2DArray;
 in vec4 col;in vec2 uv;in vec2 scenePos;flat in float tex;flat in float sheet;uniform sampler2DArray sprites;uniform vec2 lightPos;uniform float lightPower;out vec4 frag;
-void main(){vec4 base=tex>.5?texture(sprites,vec3(uv,sheet))*col:col;if(base.a<=0.)discard;float d=length(scenePos-lightPos);float glow=exp(-d*d/36000.);frag=vec4(base.rgb*(.33+.67*glow)+vec3(.15,.085,.025)*glow*lightPower,base.a);}`));
+void main(){vec4 base=tex>.5?texture(sprites,vec3(uv,sheet))*col:col;if(base.a<=0.)discard;float d=length(scenePos-lightPos);float glow=exp(-d*d/36000.);frag=vec4(base.rgb*(.68+.32*glow)+vec3(.15,.085,.025)*glow*lightPower,base.a);}`));
 gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));gl.useProgram(p);
 const vao=gl.createVertexArray();gl.bindVertexArray(vao);
 const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,28000*stride*4,gl.DYNAMIC_DRAW);

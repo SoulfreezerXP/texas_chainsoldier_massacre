@@ -210,7 +210,7 @@ for(const dt of [1/120,1/60,1/30,.035]){
 
 game.reset();
 assert.equal(game.animation_layer(),0);
-assert.equal(game.texture_layers(),2);
+assert.equal(game.texture_layers(),3);
 assert.equal(game.instance_stride(),16);
 game.move_axes(1,0,1);
 for(let i=0;i<3;i++)game.step(1/120);
@@ -220,7 +220,7 @@ const before=game.animation_index(),beforeX=game.player_x();
 const rendered=game.render();
 const data=new Float32Array(game.memory.buffer,game.instance_data(),rendered*game.instance_stride());
 let textured=0;
-for(let i=0;i<data.length;i+=game.instance_stride())if(data[i+8]===1){assert.equal(data[i+11],1);textured++;}
+for(let i=0;i<data.length;i+=game.instance_stride())if(data[i+8]===1&&data[i+11]===1){textured++;}
 assert.equal(textured,1,"Player submits one textured instance");
 game.render();game.render();
 assert.equal(game.animation_index(),before,"Draw does not advance animation");
@@ -250,3 +250,12 @@ assert.equal(game.animation_position(),pausedCursor);
 assert.equal(game.saw_chain_phase(),pausedPhase);
 console.log("PASS scaled simulation time and zero-dt pause");
 
+
+// The production patrol uses the real collision object, not a visual-only offset.
+game.reset();const enemyStart=game.enemy_x(0);
+advance(.25);assert.ok(game.enemy_x(0)>enemyStart+5,"Enemy patrol advances");
+const enemyBeforeDraw=game.enemy_x(0);game.render();game.render();
+assert.equal(game.enemy_x(0),enemyBeforeDraw,"Draw does not move enemies");
+advance(1);assert.ok(Math.abs(game.enemy_x(0)-enemyStart)<=18.01,"Bounded patrol");
+assert.equal(game.collision_storage_ok(),1);
+console.log("PASS moving destructible enemy and read-only draw");

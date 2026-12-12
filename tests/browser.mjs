@@ -23,7 +23,7 @@ try{
  assert.match(await page.locator("#backend").textContent(),/WebAssembly \/ WebGL 2/);
  await page.waitForFunction(()=>/\b[1-9]\d* FPS\b/.test(document.querySelector("#status").textContent));
  assert.equal(await page.evaluate(()=>window.experiment.saw_enabled()),1);
- assert.equal(await page.evaluate(()=>window.experiment.texture_layers()),2);
+ assert.equal(await page.evaluate(()=>window.experiment.texture_layers()),3);
  assert.equal(await page.evaluate(()=>document.querySelector('#game').getContext('webgl2').getTexParameter(document.querySelector('#game').getContext('webgl2').TEXTURE_2D_ARRAY,document.querySelector('#game').getContext('webgl2').TEXTURE_IMMUTABLE_FORMAT)),true);
  assert.equal(await page.locator("#sound").isVisible(),true);
  const assertLayout=async(target)=>{

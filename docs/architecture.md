@@ -45,3 +45,11 @@ clang-tidy tests/collision_world.cpp tests/object_state.cpp -- -std=c++23
 
 These configurations are not mandatory build steps. Existing files are not
 mass-formatted; diagnostic findings can be addressed in focused changes.
+
+## Pixel grid
+
+The canvas drawing buffer stays at 960 x 540, independent of CSS size and device
+pixel ratio. The completed frame is scaled by the browser with normal filtering.
+Nearest-neighbor atlas sampling takes place at logical resolution. The Renderer
+rounds the presentation camera to whole logical pixels; the shader light uses
+that same origin. Simulation coordinates and collision remain unrounded.

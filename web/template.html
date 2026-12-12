@@ -5,7 +5,7 @@ body{background:#131820;color:#e5edf5;font:15px system-ui,sans-serif}
 main{width:100%;height:100dvh;display:flex;flex-direction:column;align-items:center;overflow:hidden}
 .stage{flex:1 1 0;min-height:0;width:100%;container-type:size;display:flex;align-items:center;justify-content:center}
 .game-view{position:relative;width:min(100cqw,calc(100cqh * 16 / 9));aspect-ratio:16/9}
-canvas{display:block;width:100%;height:100%;background:#18212b;border:0;touch-action:none;image-rendering:pixelated}
+canvas{display:block;width:100%;height:100%;background:#18212b;border:0;touch-action:none;image-rendering:auto}
 #status{position:absolute;top:6px;left:6px;max-width:calc(100% - 12px);padding:4px 7px;border-radius:4px;background:#131820a6;color:#eef6ff;font:12px/1.35 ui-monospace,monospace;white-space:pre-line;pointer-events:none}
 p{flex:none;margin:2px 6px;color:#aab8c7;font-size:13px;text-align:center}
 #help{font-size:12px}
@@ -62,7 +62,7 @@ for(let layer=0;layer<sheets.length;++layer)gl.texSubImage3D(gl.TEXTURE_2D_ARRAY
 if(gl.getError()!==gl.NO_ERROR)throw Error("Texture array upload failed");
 gl.uniform1i(gl.getUniformLocation(p,'sprites'),0);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.clearColor(24/255,33/255,43/255,1);
 const lightPos=gl.getUniformLocation(p,'lightPos'),lightPower=gl.getUniformLocation(p,'lightPower');
-draw=n=>{gl.uniform2f(lightPos,e.player_x()-e.camera_x(),e.player_y()-e.camera_y());gl.uniform1f(lightPower,e.active()?1+e.motor_load():0.3);gl.viewport(0,0,c.width,c.height);gl.clear(gl.COLOR_BUFFER_BIT);gl.bufferSubData(gl.ARRAY_BUFFER,0,new Float32Array(e.memory.buffer,e.instance_data(),n*stride));gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,n);};mode='WebGL 2';
+draw=n=>{gl.uniform2f(lightPos,e.player_x()-e.render_camera_x(),e.player_y()-e.render_camera_y());gl.uniform1f(lightPower,e.active()?1+e.motor_load():0.3);gl.viewport(0,0,c.width,c.height);gl.clear(gl.COLOR_BUFFER_BIT);gl.bufferSubData(gl.ARRAY_BUFFER,0,new Float32Array(e.memory.buffer,e.instance_data(),n*stride));gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,n);};mode='WebGL 2';
 }catch(err){
 if(gl){const replacement=c.cloneNode();c.replaceWith(replacement);c=replacement;}
 const g=c.getContext('2d');if(!g)throw Error('No renderer available');
@@ -125,7 +125,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){clearInput
 document.querySelector('#reset').onclick=reset;
 botButton.onclick=()=>{};
 document.querySelector('#fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else{await document.querySelector('main').requestFullscreen();if(matchMedia('(pointer:coarse)').matches){try{await screen.orientation?.lock?.('landscape');}catch{}}}}catch{document.querySelector('#fullscreen').textContent='Fullscreen unavailable';}};
-function resize(){const r=c.getBoundingClientRect(),dpr=window.devicePixelRatio||1;const w=Math.max(1,Math.round(r.width*dpr)),h=Math.max(1,Math.round(r.height*dpr));if(c.width!==w||c.height!==h){c.width=w;c.height=h;}}
+// Keep the 960 x 540 drawing buffer fixed; CSS scales the finished frame.
 let accumulator=0;
 let fpsStart=null,fpsFrames=0,fpsLabel='--';
 function frame(t){
@@ -138,7 +138,7 @@ function frame(t){
     while(accumulator>=1/120){
         applyCommands();e.step(1/120);accumulator-=1/120;
     }
-    updateAudio();resize();draw(e.render());
+    updateAudio();draw(e.render());
     botButton.disabled=!!e.running_bot();
     const label=fpsLabel+' FPS\nMovement + saw\n'+e.cut_count()+'/'+e.count()+' pixels\n'+e.particle_count()+' particles\n'+e.terrain_cut_count()+' wall/furniture cells'+(mode==='WebGL 2'?'\n1 draw call':'')+(e.bot_result()===1?'\nBot test passed':e.bot_result()===-1?'\nBot test failed':'');
     if(label!==previous){status.textContent=label;previous=label;}

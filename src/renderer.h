@@ -34,8 +34,10 @@ class Renderer {
 public:
     void begin(WorldCoordinates position) {
         count=0;
-        cx=clamp(float(position.x-W*.5),0,float(WorldWidth-W));
-        cy=clamp(float(position.y-H*.5),0,float(WorldHeight-H));
+        // Snap only the presentation camera to the logical pixel grid.
+        // World positions and collision geometry retain subpixel precision.
+        cx=float(int(clamp(float(position.x-W*.5),0,float(WorldWidth-W))+.5f));
+        cy=float(int(clamp(float(position.y-H*.5),0,float(WorldHeight-H))+.5f));
     }
     Bounds view() const{return {cx,cy,cx+W,cy+H};}
     int size() const{return count;}

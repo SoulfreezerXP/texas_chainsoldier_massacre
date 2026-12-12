@@ -32,6 +32,7 @@ try{
    return {w:innerWidth,h:innerHeight,scrollW:document.documentElement.scrollWidth,scrollH:document.documentElement.scrollHeight,canvas:bounds('#game'),hud:bounds('#status'),bar:bounds('.bar'),controls:bounds('.controls'),touch:matchMedia('(pointer:coarse)').matches};
   });
   assert.ok(layout.scrollH<=layout.h&&layout.scrollW<=layout.w,"No document overflow");
+  assert.deepEqual(await target.evaluate(()=>{const c=document.querySelector('#game');const gl=c.getContext('webgl2');return [c.width,c.height,gl.drawingBufferWidth,gl.drawingBufferHeight];}),[960,540,960,540],"Logical framebuffer must not resize with CSS");
   for(const r of [layout.canvas,layout.hud,layout.bar,...(layout.touch?[layout.controls]:[])])
    assert.ok(r.x>=-1&&r.y>=-1&&r.right<=layout.w+1&&r.bottom<=layout.h+1,"Visible layout: "+JSON.stringify(layout));
   assert.ok(Math.abs(layout.canvas.width/layout.canvas.height-16/9)<.02,"Canvas aspect ratio");
@@ -40,6 +41,8 @@ try{
  };
  await assertLayout(page);
  await page.setViewportSize({width:1665,height:776});await assertLayout(page);
+ // The same logical drawing buffer is used at noninteger presentation scales.
+ await page.setViewportSize({width:1333,height:731});await assertLayout(page);
  await page.setViewportSize({width:960,height:680});await assertLayout(page);
  await page.locator("#fullscreen").click();
  await page.waitForFunction(()=>!!document.fullscreenElement);
@@ -49,6 +52,7 @@ try{
  const axes=(x,y)=>page.waitForFunction(([x,y])=>window.experiment.movement_x()===x&&window.experiment.movement_y()===y,[x,y]);
  await page.keyboard.down("ArrowUp");await axes(0,-1);
  await page.keyboard.down("KeyD");await axes(1,-1);
+ assert.equal(await page.evaluate(()=>{const e=window.experiment;return Number.isInteger(e.render_camera_x())&&Number.isInteger(e.render_camera_y());}),true,"Moving render camera stays on pixel grid");
  await page.waitForFunction(()=>Math.abs(Math.hypot(window.experiment.movement_velocity_x(),window.experiment.movement_velocity_y())-320)<.1);
  await page.keyboard.down("ArrowUp");await axes(1,-1); // repeat ignored
  await page.keyboard.down("KeyA");await axes(-1,-1);

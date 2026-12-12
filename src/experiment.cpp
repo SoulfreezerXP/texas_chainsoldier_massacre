@@ -140,6 +140,8 @@ double player_x(){return gameInstance.getPlayer().position().x;}
 double player_y(){return gameInstance.getPlayer().position().y;}
 float camera_x(){return gameInstance.cameraX();}
 float camera_y(){return gameInstance.cameraY();}
+float render_camera_x(){return float(gameInstance.getRenderer().view().left);}
+float render_camera_y(){return float(gameInstance.getRenderer().view().top);}
 float motor_load(){return gameInstance.getSaw().motorLoad();}
 float time_value(){return gameInstance.time();}
 int particle_count(){return gameInstance.getParticles().size();}

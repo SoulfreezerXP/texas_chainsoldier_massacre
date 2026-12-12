@@ -1,6 +1,7 @@
 #include "../src/player.h"
 #include <cassert>
 #include <cmath>
+#include <initializer_list>
 
 extern "C" double sine(double x){return std::sin(x);}
 extern "C" double cosine(double x){return std::cos(x);}
@@ -50,4 +51,20 @@ int main(){
     const auto paused=slow.position();
     slow.update(0,true,true);
     assert(slow.position()==paused);
+
+    static game::Renderer renderer;
+    for(double fraction : {0.0,0.25,0.49,0.51,0.75}){
+        renderer.begin({800+fraction,600+fraction});
+        const auto view=renderer.view();
+        assert(view.left==std::round(320+fraction));
+        assert(view.top==std::round(330+fraction));
+        renderer.texturedQuad(collision::axisAligned(640,640,32,32),{2,0,0,32,32});
+        renderer.texturedQuad(collision::axisAligned(672,640,32,32),{2,0,0,32,32});
+        assert(renderer.size()==2);
+        const auto* instances=static_cast<const game::Instance*>(renderer.data());
+        assert(instances[0].x==std::round(instances[0].x));
+        assert(instances[0].y==std::round(instances[0].y));
+        assert(instances[0].x+instances[0].w==instances[1].x);
+        assert(instances[0].y==instances[1].y);
+    }
 }

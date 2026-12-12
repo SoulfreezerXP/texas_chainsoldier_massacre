@@ -47,6 +47,7 @@ static int movementX,movementY;
 static float movementSpeed;
 static double px,py,angle,forwardX,forwardY;
 static float cx,cy,clockTime,load,walkTime;
+static double chainPhase;
 static U rng;
 static float min(float a,float b){return a<b?a:b;}
 static float max(float a,float b){return a>b?a:b;}
@@ -251,7 +252,7 @@ extern "C" {
 void reset(){
     n=np=ns=ni=removed=dug=direction=botStage=result=0;facing=4;held=bot=false;
     lastHorizontalDirection=0;lastVerticalDirection=4;movementX=movementY=0;movementSpeed=0;
-    px=SpawnX;py=SpawnY;clockTime=load=walkTime=0;rng=872341u;
+    px=SpawnX;py=SpawnY;clockTime=load=walkTime=0;chainPhase=0;rng=872341u;
     angle=3*HalfPi;forwardX=0;forwardY=-1;
     world.clear();
     playerObject=world.addRectangle({px,py},Player,PlayerWidth,PlayerHeight,
@@ -304,6 +305,7 @@ int collision_storage_ok(){return !world.failed;}
 int collision_object_count(){return world.objectCount;}
 int collision_chunk_count(){return world.chunkCount;}
 int fine_chunk_count(){return world.fineChunkCount();}
+double saw_chain_phase(){return chainPhase;}
 int saw_quad_count(){const auto& o=world.objects[sawObject];int n=0;for(int i=o.firstChunk;i<o.firstChunk+o.chunkCount;++i)n+=world.activeShape(i).count;return n;}
 int saw_contains_local(double x,double y){return world.objectOverlapsQuad(sawObject,{{px+forwardX*x-forwardY*y,py+forwardY*x+forwardX*y},forwardX,forwardY,.001,.001});}
 double player_object_width(){return world.objects[playerObject].width;}
@@ -323,7 +325,11 @@ void step(float dt){
             if(botStage==2&&py<=500){bot=false;setMovement(0,0,0);result=removed==n&&dug>0?1:-1;}
             if(bot)setMovement(botStage==1?1:0,botStage==1?0:-1,botStage==1?1:4);
         }
-        if(active())cut();
+        if(active()){
+            chainPhase+=SawGeometry::ChainSpeed*h;
+            while(chainPhase>=SawGeometry::ToothPitch)chainPhase-=SawGeometry::ToothPitch;
+            cut();
+        }
         rotate(h,active());
         if(movementX||movementY){
             // Motor state does not change the movement response.
@@ -379,19 +385,33 @@ int render(){
             for(int i=shape.first;i<shape.first+shape.count;++i)
                 drawWorldQuad(world.worldQuad(chunk,world.quads[i]),0x34434c);
         }
-        localRect(11,-12,19,24,0xc68a35);
-        localRect(27,-12,21,24,0x71838f);
-        // Inset semicircular metal face, sampled in the same local units.
-        for(int x=48;x<62;++x){
+        // All artwork uses the actual Saw Object transform. These small
+        // inset decorations never extend the cutting silhouette.
+        const auto sawRect=[&](double x,double y,double w,double h,U color){
+            const auto& o=world.objects[sawObject];
+            const double lx=x-o.pivot.x+w*.5,ly=y-o.pivot.y+h*.5;
+            drawWorldQuad({{o.position.x+o.cosine*lx-o.sine*ly,
+                            o.position.y+o.sine*lx+o.cosine*ly},
+                           o.cosine,o.sine,w*.5,h*.5},color);
+        };
+        constexpr int inset=3;
+        constexpr int faceRadius=SawGeometry::HalfWidth-inset;
+        sawRect(SawGeometry::HousingLength,inset,
+                SawGeometry::TipCenter-SawGeometry::HousingLength,2*faceRadius,0x71838f);
+        for(int x=SawGeometry::TipCenter;x<SawGeometry::TipCenter+faceRadius;++x){
             int half=0;
-            while((x+.5-48)*(x+.5-48)+(half+.5)*(half+.5)<=14*14)++half;
-            if(half)localRect(x,-half,1,2*half,0x71838f);
+            while((x+.5-SawGeometry::TipCenter)*(x+.5-SawGeometry::TipCenter)
+                  +(half+.5)*(half+.5)<=faceRadius*faceRadius)++half;
+            if(half)sawRect(x,SawGeometry::HalfWidth-half,1,2*half,0x71838f);
         }
-        localRect(29,-5,25,10,0xc4d1d6);
-        for(int i=0;i<4;++i){
-            const float x=28+(i*6+(active()?int(clockTime*85)%6:0))%20;
-            localRect(x,-16,2,2,0xaab8c0);localRect(x,14,2,2,0xaab8c0);
+        sawRect(SawGeometry::HousingLength+2,SawGeometry::HalfWidth-3,
+                SawGeometry::TipCenter-SawGeometry::HousingLength+2,6,0xc4d1d6);
+        for(double distance=chainPhase;distance<=SawGeometry::ToothPathLength;distance+=SawGeometry::ToothPitch){
+            const auto tooth=SawGeometry::toothCenter(distance,sine,cosine);
+            sawRect(tooth.x-1,tooth.y-1,2,2,0xd3dde2);
         }
+        sawRect(0,3,SawGeometry::HousingLength,18,0xc68a35);
+        sawRect(2,5,5,14,0x38434b);
     }
     for(int i=0;i<np;++i){auto p=parts[i];rect(p.x,p.y,p.size,p.size,p.color,min(1,p.life*3));}
     return ni;

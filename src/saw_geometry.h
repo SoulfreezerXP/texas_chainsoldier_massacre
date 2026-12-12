@@ -4,9 +4,30 @@
 #include "collision_world.h"
 
 struct SawGeometry {
-    static constexpr int Start=11, End=65, HalfWidth=17;
+    static constexpr int Start=11, End=69, HalfWidth=12;
     static constexpr int Width=End-Start, Height=2*HalfWidth;
     static constexpr int TipCenter=Width-HalfWidth;
+    static constexpr int HousingLength=16;
+    static constexpr double ToothRadius=HalfWidth-2.5;
+    static constexpr double ToothStraight=TipCenter-HousingLength;
+    static constexpr double ToothArc=3.14159265358979323846*ToothRadius;
+    static constexpr double ToothPathLength=2*ToothStraight+ToothArc;
+    static constexpr double ToothPitch=5.0;
+    static constexpr double ChainSpeed=85.0;
+
+    // Distance along the exposed chain, measured from the housing along
+    // the upper rail, round the nose and back along the lower rail.
+    template<class Sin,class Cos>
+    static collision::WorldCoordinates toothCenter(double distance,Sin sin,Cos cos) {
+        if(distance<=ToothStraight)
+            return {HousingLength+distance,HalfWidth-ToothRadius};
+        distance-=ToothStraight;
+        if(distance<=ToothArc) {
+            const double a=distance/ToothRadius;
+            return {TipCenter+ToothRadius*sin(a),HalfWidth-ToothRadius*cos(a)};
+        }
+        return {TipCenter-(distance-ToothArc),HalfWidth+ToothRadius};
+    }
 
     // Sample one-world-unit cells at their centers. Merge occupied cells
     // into the ordinary coarse CollisionShape when the Object is created.

@@ -24,11 +24,16 @@ assert.equal(game.player_chunk_count(),4);
 assert.ok(game.collision_object_count()>10);
 assert.ok(game.collision_chunk_count()>game.collision_object_count());
 assert.equal(game.fine_chunk_count(),0,"All chunks start coarse");
-assert.ok(game.saw_quad_count()>4&&game.saw_quad_count()<54,"Merged rounded saw shape");
-assert.equal(game.saw_contains_local(64.5,-16.5),0,"Rounded tip corner is outside");
-assert.equal(game.saw_contains_local(64.5,0),1,"Rounded tip reaches original length");
-assert.equal(game.saw_contains_local(40,16.5),1,"Straight bar retains width");
-assert.equal(game.saw_contains_local(40,17.5),0,"Outside straight bar");
+assert.ok(game.saw_quad_count()>2&&game.saw_quad_count()<58,"Merged rounded saw shape");
+assert.equal(game.saw_contains_local(68.5,-11.5),0,"Rounded tip corner is outside");
+assert.equal(game.saw_contains_local(68.5,0),1,"Rounded tip reaches new length");
+assert.equal(game.saw_contains_local(40,11.5),1,"Straight bar retains new width");
+assert.equal(game.saw_contains_local(40,12.5),0,"Outside straight bar");
+game.set_saw_enabled(1);game.press(1);advance(.025);
+assert.ok(game.saw_chain_phase()>0,"Chain advances with motor");
+game.press(0);const phase=game.saw_chain_phase();advance(.025);
+assert.equal(game.saw_chain_phase(),phase,"Chain stops with motor");
+game.set_saw_enabled(0);game.reset();
 const initialX=game.player_x(),initialY=game.player_y();
 game.move_axes(0,-1,4);
 near(game.movement_velocity_y(),-startSpeed,"Immediate north starting velocity");
@@ -166,37 +171,35 @@ assert.equal(game.terrain_at(missX,missY),1,"AABB corner must survive");
 assert.equal(game.player_x(),sx);assert.equal(game.player_y(),sy);
 game.press(0);const cut=game.terrain_cut_count();advance(.2);assert.equal(game.terrain_cut_count(),cut);
 console.log("PASS shortest turn, immediate movement, real diagonal cutting and OBB corner rejection");
-// Cut a narrow straight slit, then enter with a deliberate 10-unit offset
-// and the motor off. The old 26-unit box would not fit at this offset.
-game.reset();travel(3,112);travel(4,110);advance(.3);
-game.press(1);advance(.05);game.press(0);
-assert.ok(game.terrain_cut_count()>0,"North slit cut");
-assert.equal(game.terrain_at(287,257),0,"North slit left edge");
-assert.equal(game.terrain_at(297,257),1,"North slit adjacent wall remains");
-const northCut=game.terrain_cut_count();
+// A 24-unit blade and 19.5-unit body have less clearance than before.
+// Test the actual narrower cut with motor off, without drilling assistance.
+function prepareNorthSlit(){
+ game.reset();travel(3,112);travel(4,110);advance(.3);
+ game.press(1);advance(.05);game.press(0);
+ assert.ok(game.terrain_cut_count()>0,"North slit cut");
+ assert.equal(game.terrain_at(289,257),0,"North slit left edge");
+ assert.equal(game.terrain_at(295,257),1,"North slit adjacent wall remains");
+}
+function prepareEastSlit(){
+ game.reset();travel(3,320);travel(4,270);game.move(1);game.move(0);advance(.3);
+ game.press(1);advance(.05);game.press(0);
+ assert.ok(game.terrain_cut_count()>0,"East slit cut");
+ assert.equal(game.terrain_at(252,227),0,"East slit upper edge");
+ assert.equal(game.terrain_at(252,233),1,"East slit adjacent wall remains");
+}
+prepareNorthSlit();let slitCut=game.terrain_cut_count();
+travel(1,2);game.move(4);advance(.25);
+assert.ok(game.player_y()<1024-bodyHalfExtent,"Slightly offset body passes north slit");
+assert.equal(game.terrain_cut_count(),slitCut,"Motor off: no extra widening");
+prepareNorthSlit();slitCut=game.terrain_cut_count();
 travel(1,10);game.move(4);advance(.25);
-assert.ok(game.player_y()<1024-bodyHalfExtent,"Offset body passes north slit");
-assert.equal(game.terrain_cut_count(),northCut,"Motor off: no extra widening");
-game.reset();travel(3,320);travel(4,270);game.move(1);game.move(0);advance(.3);
-game.press(1);advance(.05);game.press(0);
-assert.ok(game.terrain_cut_count()>0,"East slit cut");
-assert.equal(game.terrain_at(252,225),0,"East slit upper edge");
-assert.equal(game.terrain_at(252,235),1,"East slit adjacent wall remains");
-const shallowEastCut=game.terrain_cut_count();
-// The rounded nose has not yet passed the far edge of this wall.
-// A shallow cut is narrower at that edge than the old rectangular tool.
-travel(2,10);game.move(1);advance(.25);
-assert.ok(game.player_x()<=1016+bodyHalfExtent,"Offset body is stopped by rounded shallow slit");
-assert.equal(game.terrain_cut_count(),shallowEastCut,"Motor off: no extra widening");
-// Finish the cut with the full-width bar before traversing it offset.
-game.reset();travel(3,320);travel(4,270);game.move(1);game.move(0);advance(.3);
-game.press(1);travel(1,12);game.press(0);
-assert.ok(game.terrain_cut_count()>shallowEastCut,"Deeper cut widens the far edge");
-const eastCut=game.terrain_cut_count();
-travel(2,10);game.move(1);advance(.25);
-assert.ok(game.player_x()>1016+bodyHalfExtent,"Offset body passes fully cut east slit");
-assert.equal(game.terrain_cut_count(),eastCut,"Motor off: no extra widening");
-console.log("PASS forgiving straight slits on both axes with motor off");
+assert.ok(game.player_y()>=1024-bodyHalfExtent,"Large offset blocked by slender cut");
+assert.equal(game.terrain_cut_count(),slitCut,"Motor off: no extra widening");
+prepareEastSlit();slitCut=game.terrain_cut_count();
+travel(2,2);game.move(1);advance(.25);
+assert.ok(game.player_x()>1016+bodyHalfExtent,"Slightly offset body passes east slit");
+assert.equal(game.terrain_cut_count(),slitCut,"Motor off: no extra widening");
+console.log("PASS slender straight slits and real offset clearance with motor off");
 for(const dt of [1/120,1/60,1/30,.035]){
  game.start_bot();let steps=0;while(game.running_bot()&&steps++<20000)game.step(dt);
  assert.equal(game.bot_result(),1);assert.equal(game.cut_count(),game.count());

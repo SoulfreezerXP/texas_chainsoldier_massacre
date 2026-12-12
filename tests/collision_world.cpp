@@ -142,7 +142,7 @@ int main() {
     world.clear();
     const int saw=SawGeometry::add(world,{100,100},6);
     const auto& blade=world.objects[saw];
-    assert(blade.width==54&&blade.height==34&&blade.chunkCount==4&&!world.failed);
+    assert(blade.width==58&&blade.height==24&&blade.chunkCount==2&&!world.failed);
     int quadCount=0;double bladeArea=0,expectedArea=0;
     for(int i=0;i<blade.chunkCount;++i) {
         const auto& chunk=world.chunks[i];
@@ -151,21 +151,36 @@ int main() {
         for(int j=chunk.layer1.first;j<chunk.layer1.first+chunk.layer1.count;++j)
             bladeArea+=world.quads[j].width*world.quads[j].height;
     }
-    assert(quadCount<54&&quadCount>4);
+    assert(quadCount<58&&quadCount>2);
     for(int y=0;y<SawGeometry::Height;++y)for(int x=0;x<SawGeometry::Width;++x) {
-        const double dx=x+.5-37,dy=y+.5-17;
-        const bool expected=dx<=0||dx*dx+dy*dy<=289;
+        const double dx=x+.5-46,dy=y+.5-12;
+        const bool expected=dx<=0||dx*dx+dy*dy<=144;
         expectedArea+=expected;
-        assert(world.objectOverlapsQuad(saw,axisAligned(111+x+.25,83+y+.25,.5,.5))==expected);
+        assert(world.objectOverlapsQuad(saw,axisAligned(111+x+.25,88+y+.25,.5,.5))==expected);
     }
     assert(bladeArea==expectedArea);
-    assert(!world.objectOverlapsQuad(saw,axisAligned(164,83,1,1)));
-    assert(world.objectOverlapsQuad(saw,axisAligned(164,99,1,1)));
+    assert(!world.objectOverlapsQuad(saw,axisAligned(168,88,1,1)));
+    assert(world.objectOverlapsQuad(saw,axisAligned(168,99,1,1)));
     world.setPose(saw,{300,300},.7853981633974483,diagonal,diagonal);
-    for(int y=0;y<34;++y)for(int x=0;x<54;++x) {
-        const double lx=11+x+.5,ly=y+.5-17;
+    for(int y=0;y<24;++y)for(int x=0;x<58;++x) {
+        const double lx=11+x+.5,ly=y+.5-12;
         const OrientedQuad probe{{300+diagonal*(lx-ly),300+diagonal*(lx+ly)},diagonal,diagonal,.2,.2};
         assert(world.objectOverlapsQuad(saw,probe)==(SawGeometry::sample(x,y)!=0));
+    }
+    // Chain path is continuous at both tangent points and follows the nose.
+    const auto tooth=[](double d){return SawGeometry::toothCenter(d,[](double a){return std::sin(a);},[](double a){return std::cos(a);});};
+    const auto top=tooth(SawGeometry::ToothStraight);
+    const auto tip=tooth(SawGeometry::ToothStraight+SawGeometry::ToothArc*.5);
+    const auto bottom=tooth(SawGeometry::ToothStraight+SawGeometry::ToothArc);
+    assert(near(top.x,46)&&near(top.y,2.5));
+    assert(near(tip.x,55.5)&&near(tip.y,12));
+    assert(near(bottom.x,46)&&near(bottom.y,21.5));
+    for(double d=0;d<=SawGeometry::ToothPathLength;d+=.1) {
+        const auto q=tooth(d);
+        // Every sampled cell touched by a two-unit decorative tooth is occupied.
+        for(int y=int(q.y-1);y<int(std::ceil(q.y+1));++y)
+            for(int x=int(q.x-1);x<int(std::ceil(q.x+1));++x)
+                assert(x>=0&&x<58&&y>=0&&y<24&&SawGeometry::sample(x,y));
     }
     std::printf("PASS rounded chainsaw geometry: %d merged quads, %.0f occupied unit cells\\n",quadCount,bladeArea);
     std::puts("PASS SAT, Bresenham, angular steps, ObjectChunk registration, explicit extents and two-layer destruction");

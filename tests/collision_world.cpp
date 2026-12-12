@@ -91,5 +91,51 @@ int main() {
     assert(!world.contains(0,{84,84})&&world.contains(0,{66,84}));
     const int steel=world.addGridObject({128,64},2,32,32,4,false,[](int,int){return 1u;});
     assert(world.chunks[world.objects[steel].firstChunk].layer2.count==0&&!world.failed);
-    std::puts("PASS SAT, Bresenham, angular steps, ObjectChunk registration and two-layer destruction");
+    // The complete Object is partitioned even if only one chunk collides.
+    world.clear();
+    const int player=world.addRectangle({100,100},5,34,34,{17,17},{5,5,29,29});
+    assert(player==0&&!world.failed);
+    const auto& o=world.objects[player];
+    assert(o.width==34&&o.height==34&&o.chunkCount==4);
+    const double widths[]={32,2,32,2},heights[]={32,32,2,2};
+    const double xs[]={0,32,0,32},ys[]={0,0,32,32};
+    double area=0;
+    for(int i=0;i<4;++i) {
+        const auto& c=world.chunks[i];
+        assert(c.width==widths[i]&&c.height==heights[i]);
+        assert(c.offset.x==xs[i]&&c.offset.y==ys[i]);
+        assert(c.layer1.count==(i==0?1:0));
+        area+=c.width*c.height;
+    }
+    assert(area==34*34);
+    const auto& q=world.quads[world.chunks[0].layer1.first];
+    assert(q.x==5&&q.y==5&&q.width==24&&q.height==24);
+    assert(world.objectOverlapsQuad(player,axisAligned(99,99,2,2)));
+    assert(!world.objectOverlapsQuad(player,axisAligned(115,115,1,1)));
+    world.setPose(player,{200,200},1.5707963267948966,0,1);
+    const auto transformed=world.worldQuad(0,q);
+    assert(near(transformed.center.x,200)&&near(transformed.center.y,200));
+    assert(!world.objectOverlapsQuad(player,axisAligned(215,215,1,1)));
+    // A collision rectangle may cross chunk boundaries without enlarging
+    // the object or changing the union of collision quads.
+    world.clear();
+    const int split=world.addRectangle({100,100},5,52,52,{26,26},{16.25,16.25,35.75,35.75});
+    double collisionArea=0;
+    for(int i=0;i<world.objects[split].chunkCount;++i) {
+        const auto shape=world.chunks[i].layer1;
+        assert(shape.count==1);
+        const auto& part=world.quads[shape.first];
+        collisionArea+=part.width*part.height;
+    }
+    assert(near(collisionArea,19.5*19.5));
+    assert(world.objectOverlapsQuad(split,axisAligned(109,99,1,1)));
+    assert(!world.objectOverlapsQuad(split,axisAligned(109.75,99,1,1)));
+    // Completely empty authored regions still have their geometric chunks.
+    world.clear();
+    const int sparse=world.addGridObject({0,0},1,64,64,4,true,
+        [](int x,int y){return x<32&&y<32?1u:0u;});
+    assert(world.objects[sparse].chunkCount==4);
+    for(int i=1;i<4;++i) assert(world.chunks[i].layer1.count==0&&world.chunks[i].layer2.count==0);
+    assert(!world.objectOverlapsQuad(sparse,axisAligned(40,40,4,4))&&!world.failed);
+    std::puts("PASS SAT, Bresenham, angular steps, ObjectChunk registration, explicit extents and two-layer destruction");
 }

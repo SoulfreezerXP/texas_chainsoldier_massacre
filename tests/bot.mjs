@@ -18,6 +18,9 @@ function advanceDistance(distance){
 function travel(d,distance){game.move(d);advanceDistance(distance);game.move(0);}
 game.reset();assert.equal(game.saw_enabled(),0);
 assert.equal(game.collision_storage_ok(),1);
+assert.equal(game.player_object_width(),52);
+assert.equal(game.player_object_height(),52);
+assert.equal(game.player_chunk_count(),4);
 assert.ok(game.collision_object_count()>10);
 assert.ok(game.collision_chunk_count()>game.collision_object_count());
 assert.equal(game.fine_chunk_count(),0,"All chunks start coarse");

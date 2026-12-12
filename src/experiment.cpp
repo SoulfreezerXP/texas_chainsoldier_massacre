@@ -22,6 +22,9 @@ constexpr int W=960,H=540,TerrainUnit=4,Max=14000,EnemyCount=3;
 constexpr double WorldWidth=WorldColumns*ChunkSize,WorldHeight=WorldRows*ChunkSize;
 constexpr float Speed=320;
 constexpr float BodyHalfExtent=13*.75f,DrillingHalfExtent=14;
+// The unrotated collision body is smaller than the full visual envelope.
+// A 52-unit square contains the existing rotating character and walking animation.
+constexpr double PlayerWidth=52,PlayerHeight=52;
 constexpr float DiagonalScale=.7071067811865475f;
 constexpr float SpawnX=1280,SpawnY=1190;
 // Immediate high starting speed, then a short acceleration ramp.
@@ -251,8 +254,12 @@ void reset(){
     px=SpawnX;py=SpawnY;clockTime=load=walkTime=0;rng=872341u;
     angle=3*HalfPi;forwardX=0;forwardY=-1;
     world.clear();
-    playerObject=world.addRectangle({px,py},Player,-BodyHalfExtent,-BodyHalfExtent,BodyHalfExtent*2,BodyHalfExtent*2);
-    sawObject=world.addRectangle({px,py},Saw,SawStart,-SawHalfWidth,SawEnd-SawStart,SawHalfWidth*2);
+    playerObject=world.addRectangle({px,py},Player,PlayerWidth,PlayerHeight,
+        {PlayerWidth*.5,PlayerHeight*.5},
+        {PlayerWidth*.5-BodyHalfExtent,PlayerHeight*.5-BodyHalfExtent,
+         PlayerWidth*.5+BodyHalfExtent,PlayerHeight*.5+BodyHalfExtent});
+    sawObject=world.addRectangle({px,py},Saw,SawEnd-SawStart,SawHalfWidth*2,
+        {-SawStart,SawHalfWidth},{0,0,SawEnd-SawStart,SawHalfWidth*2});
     syncSawPose();
     for(int i=0;i<22*30*4;++i)sprite[i]=0;
     // Keep the original house footprint and holes, without overlapping walls.
@@ -298,6 +305,9 @@ int collision_storage_ok(){return !world.failed;}
 int collision_object_count(){return world.objectCount;}
 int collision_chunk_count(){return world.chunkCount;}
 int fine_chunk_count(){return world.fineChunkCount();}
+double player_object_width(){return world.objects[playerObject].width;}
+double player_object_height(){return world.objects[playerObject].height;}
+int player_chunk_count(){return world.objects[playerObject].chunkCount;}
 double player_x(){return px;}double player_y(){return py;}float camera_x(){return cx;}float camera_y(){return cy;}
 float motor_load(){return load;}float time_value(){return clockTime;}int particle_count(){return np;}
 const void* sprite_data(){return sprite;}const void* instance_data(){return instances;}

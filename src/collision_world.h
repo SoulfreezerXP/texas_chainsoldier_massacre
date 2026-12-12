@@ -31,7 +31,9 @@ struct CollisionQuad {
 };
 struct CollisionShape { int first, count; };
 struct Object {
-    WorldCoordinates position;
+    WorldCoordinates position; // World position of the rotation pivot.
+    double width, height; // Complete object-local extent.
+    WorldCoordinates pivot; // Offset from the object's local top-left corner.
     double rotation, cosine, sine;
     int firstChunk, chunkCount, tag;
     double rotationRadius;
@@ -149,19 +151,24 @@ class CollisionWorld {
             cell.firstLink=index;
         }
     }
-    int beginObject(WorldCoordinates position,int tag) {
-        if(objectCount>=MaxObjects) { failed=true; return -1; }
+    // The Object dimensions, not its CollisionShape, determine the chunks.
+    int beginObject(WorldCoordinates position,int tag,double width,double height,WorldCoordinates pivot) {
+        if(!(width>0&&height>0)||width>MaxChunks*ChunkSize||height>MaxChunks*ChunkSize||
+           objectCount>=MaxObjects) { failed=true;return -1; }
+        const int columns=ceiling(width/ChunkSize),rows=ceiling(height/ChunkSize);
+        if(columns*rows>MaxChunks-chunkCount) { failed=true;return -1; }
+        const double farX=maximum(absolute(pivot.x),absolute(width-pivot.x));
+        const double farY=maximum(absolute(pivot.y),absolute(height-pivot.y));
         const int id=objectCount++;
-        objects[id]={position,0,1,0,chunkCount,0,tag,0};
-        return id;
-    }
-    int beginChunk(int objectId,double x,double y,double w,double h) {
-        if(chunkCount>=MaxChunks) { failed=true; return -1; }
-        const int id=chunkCount++;
-        chunks[id]={objectId,{x,y},w,h,{0,0},{0,0},false,{0,0,-1,-1},0};
-        ++objects[objectId].chunkCount;
-        const double farX=maximum(absolute(x),absolute(x+w)),farY=maximum(absolute(y),absolute(y+h));
-        objects[objectId].rotationRadius=maximum(objects[objectId].rotationRadius,__builtin_sqrt(farX*farX+farY*farY));
+        objects[id]={position,width,height,pivot,0,1,0,chunkCount,columns*rows,tag,
+                     __builtin_sqrt(farX*farX+farY*farY)};
+        for(int row=0;row<rows;++row) for(int column=0;column<columns;++column) {
+            const double x=column*ChunkSize,y=row*ChunkSize;
+            const double w=minimum(ChunkSize,width-x),h=minimum(ChunkSize,height-y);
+            const int chunk=chunkCount++;
+            chunks[chunk]={id,{x,y},w,h,{0,0},{0,0},false,{0,0,-1,-1},0};
+            registerChunk(chunk);
+        }
         return id;
     }
     void append(CollisionShape& shape,double x,double y,double w,double h,unsigned color) {
@@ -184,7 +191,7 @@ public:
     }
     OrientedQuad transform(int id,double x,double y,double w,double h) const {
         const auto& c=chunks[id];const auto& o=objects[c.objectId];
-        x+=c.offset.x+w*.5;y+=c.offset.y+h*.5;
+        x+=c.offset.x-o.pivot.x+w*.5;y+=c.offset.y-o.pivot.y+h*.5;
         return {{o.position.x+o.cosine*x-o.sine*y,o.position.y+o.sine*x+o.cosine*y},
                 o.cosine,o.sine,w*.5,h*.5};
     }
@@ -204,18 +211,32 @@ public:
         o.position=position;o.rotation=angle;o.cosine=c;o.sine=s;
         for(int i=o.firstChunk;i<o.firstChunk+o.chunkCount;++i) registerChunk(i);
     }
-    // Rectangular non-destructible geometry (including moving collision tools).
-    int addRectangle(WorldCoordinates position,int tag,double x,double y,double width,double height) {
-        const int id=beginObject(position,tag);
+    // The collision rectangle is expressed in object-local coordinates.
+    // Split only its intersections with the already defined ObjectChunks.
+    int addRectangle(WorldCoordinates position,int tag,double width,double height,
+                     WorldCoordinates pivot,Bounds localCollision) {
+        if(!(localCollision.left>=0&&localCollision.top>=0&&
+             localCollision.right<=width&&localCollision.bottom<=height&&
+             localCollision.left<=localCollision.right&&localCollision.top<=localCollision.bottom)) {
+            failed=true;return -1;
+        }
+        const int id=beginObject(position,tag,width,height,pivot);
         if(id<0) return id;
-        for(double top=0;top<height;top+=ChunkSize) for(double left=0;left<width;left+=ChunkSize) {
-            const double w=minimum(ChunkSize,width-left),h=minimum(ChunkSize,height-top);
-            const int chunk=beginChunk(id,x+left,y+top,w,h);
-            if(chunk<0) return id;
-            append(chunks[chunk].layer1,0,0,w,h,0);
-            registerChunk(chunk);
+        const auto& object=objects[id];
+        for(int i=object.firstChunk;i<object.firstChunk+object.chunkCount;++i) {
+            auto& chunk=chunks[i];
+            const double left=maximum(localCollision.left,chunk.offset.x);
+            const double top=maximum(localCollision.top,chunk.offset.y);
+            const double right=minimum(localCollision.right,chunk.offset.x+chunk.width);
+            const double bottom=minimum(localCollision.bottom,chunk.offset.y+chunk.height);
+            if(left<right&&top<bottom)
+                append(chunk.layer1,left-chunk.offset.x,top-chunk.offset.y,right-left,bottom-top,0);
         }
         return id;
+    }
+    // Convenience for a rectangle whose full extent is collidable.
+    int addRectangle(WorldCoordinates position,int tag,double x,double y,double width,double height) {
+        return addRectangle(position,tag,width,height,{-x,-y},{0,0,width,height});
     }
     // Build both compatible layers once. The temporary authoring grid is not
     // retained as collision state. Greedy rectangles cover all occupied units.
@@ -223,20 +244,16 @@ public:
     template<class Sample>
     int addGridObject(WorldCoordinates position,int tag,int width,int height,int unit,bool destructible,Sample sample) {
         if(unit<=0||ChunkSize%unit||width<=0||height<=0||width%unit||height%unit) { failed=true;return -1; }
-        const int id=beginObject(position,tag);
+        const int id=beginObject(position,tag,width,height,{0,0});
         if(id<0) return id;
-        for(int top=0;top<height;top+=ChunkSize) for(int left=0;left<width;left+=ChunkSize) {
-            const int w=int(minimum(ChunkSize,width-left)),h=int(minimum(ChunkSize,height-top));
-            const int columns=w/unit,rows=h/unit;
-            unsigned occupied[ChunkSize][ChunkSize]{};
-            bool any=false;
-            for(int y=0;y<rows;++y) for(int x=0;x<columns;++x) {
-                occupied[y][x]=sample(left+x*unit,top+y*unit);any|=occupied[y][x]!=0;
-            }
-            if(!any) continue;
-            const int chunk=beginChunk(id,left,top,w,h);
-            if(chunk<0) return id;
+        const auto& object=objects[id];
+        for(int chunk=object.firstChunk;chunk<object.firstChunk+object.chunkCount;++chunk) {
             auto& data=chunks[chunk];
+            const int left=int(data.offset.x),top=int(data.offset.y);
+            const int columns=int(data.width)/unit,rows=int(data.height)/unit;
+            unsigned occupied[ChunkSize][ChunkSize]{};
+            for(int y=0;y<rows;++y) for(int x=0;x<columns;++x)
+                occupied[y][x]=sample(left+x*unit,top+y*unit);
             if(destructible) for(int y=0;y<rows;++y) for(int x=0;x<columns;++x)
                 if(occupied[y][x]) append(data.layer2,x*unit,y*unit,unit,unit,occupied[y][x]);
             for(int y=0;y<rows;++y) for(int x=0;x<columns;++x) {
@@ -252,7 +269,6 @@ public:
                 append(data.layer1,x*unit,y*unit,rw*unit,rh*unit,occupied[y][x]);
                 for(int j=0;j<rh;++j) for(int i=0;i<rw;++i) occupied[y+j][x+i]=0;
             }
-            registerChunk(chunk);
         }
         return id;
     }

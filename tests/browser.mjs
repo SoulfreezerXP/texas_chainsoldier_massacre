@@ -26,6 +26,26 @@ try{
  assert.equal(await page.evaluate(()=>window.experiment.texture_layers()),2);
  assert.equal(await page.evaluate(()=>document.querySelector('#game').getContext('webgl2').getTexParameter(document.querySelector('#game').getContext('webgl2').TEXTURE_2D_ARRAY,document.querySelector('#game').getContext('webgl2').TEXTURE_IMMUTABLE_FORMAT)),true);
  assert.equal(await page.locator("#sound").isVisible(),true);
+ const assertLayout=async(target)=>{
+  const layout=await target.evaluate(()=>{
+   const bounds=id=>{const r=document.querySelector(id).getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height};};
+   return {w:innerWidth,h:innerHeight,scrollW:document.documentElement.scrollWidth,scrollH:document.documentElement.scrollHeight,canvas:bounds('#game'),hud:bounds('#status'),bar:bounds('.bar'),controls:bounds('.controls'),touch:matchMedia('(pointer:coarse)').matches};
+  });
+  assert.ok(layout.scrollH<=layout.h&&layout.scrollW<=layout.w,"No document overflow");
+  for(const r of [layout.canvas,layout.hud,layout.bar,...(layout.touch?[layout.controls]:[])])
+   assert.ok(r.x>=-1&&r.y>=-1&&r.right<=layout.w+1&&r.bottom<=layout.h+1,"Visible layout: "+JSON.stringify(layout));
+  assert.ok(Math.abs(layout.canvas.width/layout.canvas.height-16/9)<.02,"Canvas aspect ratio");
+  assert.ok(layout.hud.x>=layout.canvas.x&&layout.hud.x-layout.canvas.x<=8&&layout.hud.y>=layout.canvas.y&&layout.hud.y-layout.canvas.y<=8,"HUD at canvas upper left");
+  assert.ok(layout.hud.right<=layout.canvas.right+1&&layout.hud.bottom<=layout.canvas.bottom+1,"HUD fits canvas");
+ };
+ await assertLayout(page);
+ await page.setViewportSize({width:1665,height:776});await assertLayout(page);
+ await page.setViewportSize({width:960,height:680});await assertLayout(page);
+ await page.locator("#fullscreen").click();
+ await page.waitForFunction(()=>!!document.fullscreenElement);
+ await assertLayout(page);
+ await page.evaluate(()=>document.exitFullscreen());
+ await page.waitForFunction(()=>!document.fullscreenElement);
  const axes=(x,y)=>page.waitForFunction(([x,y])=>window.experiment.movement_x()===x&&window.experiment.movement_y()===y,[x,y]);
  await page.keyboard.down("ArrowUp");await axes(0,-1);
  await page.keyboard.down("KeyD");await axes(1,-1);
@@ -57,6 +77,9 @@ try{
  await page.locator("#reset").click();assert.equal(await page.evaluate(()=>window.experiment.terrain_cut_count()),0);
  const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
  mobile.on("pageerror",e=>errors.push(e.message));await mobile.goto(url);await mobile.waitForFunction(()=>window.experiment);
+ await assertLayout(mobile);
+ await mobile.setViewportSize({width:844,height:390});await assertLayout(mobile);
+ await mobile.setViewportSize({width:390,height:844});await assertLayout(mobile);
  const cdp=await mobile.context().newCDPSession(mobile);
  const a=await mobile.locator("#up").boundingBox(),b=await mobile.locator("#right").boundingBox(),c=await mobile.locator("#saw").boundingBox();
  assert.ok(c,"Touch saw button visible");

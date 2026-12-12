@@ -4,5 +4,12 @@ from pathlib import Path
 
 template, wasm, output = map(Path, sys.argv[1:])
 source = template.read_text(encoding="utf-8")
-assert source.count("__WASM__") == 1
-output.write_text(source.replace("__WASM__", base64.b64encode(wasm.read_bytes()).decode("ascii")), encoding="utf-8")
+assets = template.parent.parent / "assets"
+for placeholder, path in {
+    "__WASM__": wasm,
+    "__PLAYER_IDLE__": assets / "player-idle.png",
+    "__PLAYER_WALK__": assets / "player-walk.png",
+}.items():
+    assert source.count(placeholder) == 1
+    source = source.replace(placeholder, base64.b64encode(path.read_bytes()).decode("ascii"))
+output.write_text(source, encoding="utf-8")

@@ -5,20 +5,48 @@ let c=document.querySelector('#game');const status=document.querySelector('#stat
 try {
 const bytes=Uint8Array.from(atob(WASM_BASE64),c=>c.charCodeAt(0));
 const {instance}=await WebAssembly.instantiate(bytes,{env:{sine:Math.sin,cosine:Math.cos}}),e=instance.exports;
-let gl,uploadSprite,draw,mode;
+// Load authored sheet layers once, before starting the game loop.
+const sheets=await Promise.all(["__PLAYER_IDLE__","__PLAYER_WALK__"].map(encoded=>new Promise((resolve,reject)=>{
+    const image=new Image();image.onload=()=>resolve(image);image.onerror=()=>reject(Error("Sprite sheet failed to load"));
+    image.src="data:image/png;base64,"+encoded;
+})));
+const textureWidth=e.texture_width(),textureHeight=e.texture_height(),textureLayers=e.texture_layers(),stride=e.instance_stride();
+if(sheets.length!==textureLayers||sheets.some(image=>image.width!==textureWidth||image.height!==textureHeight))throw Error("Invalid texture array dimensions");
+let gl,draw,mode;
 try {
 gl=c.getContext('webgl2',{alpha:false,antialias:false,preserveDrawingBuffer:true});if(!gl)throw Error('WebGL 2 unavailable');
 function shader(type,source){const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;}
-const p=gl.createProgram();gl.attachShader(p,shader(gl.VERTEX_SHADER,`#version 300 es
-layout(location=0) in vec4 rect;layout(location=1) in vec4 color;layout(location=2) in float textured;layout(location=3) in vec2 forward;out vec4 col;out vec2 uv;out vec2 scenePos;flat out float tex;
-void main(){uv=vec2(float(gl_VertexID%2),float(gl_VertexID/2));vec2 local=uv*rect.zw;vec2 xy=rect.xy+forward*local.x+vec2(-forward.y,forward.x)*local.y;gl_Position=vec4(xy.x/480.-1.,1.-xy.y/270.,0.,1.);col=color;tex=textured;scenePos=xy;}`));gl.attachShader(p,shader(gl.FRAGMENT_SHADER,`#version 300 es
-precision highp float;in vec4 col;in vec2 uv;in vec2 scenePos;flat in float tex;uniform sampler2D robot;uniform vec2 lightPos;uniform float lightPower;out vec4 frag;
-void main(){vec4 base=tex>.5?texture(robot,uv)*col:col;float d=length(scenePos-lightPos);float glow=exp(-d*d/36000.);frag=vec4(base.rgb*(.33+.67*glow)+vec3(.15,.085,.025)*glow*lightPower,base.a);}`));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));gl.useProgram(p);
-const vao=gl.createVertexArray();gl.bindVertexArray(vao);const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,28000*44,gl.DYNAMIC_DRAW);for(const [i,n,offset] of [[0,4,0],[1,4,16],[2,1,32],[3,2,36]]){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,44,offset);gl.vertexAttribDivisor(i,1);}
-const texture=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,texture);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.uniform1i(gl.getUniformLocation(p,'robot'),0);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.clearColor(24/255,33/255,43/255,1);
-uploadSprite=()=>{gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,22,30,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(e.memory.buffer,e.sprite_data(),22*30*4));};
-const lightPos=gl.getUniformLocation(p,'lightPos'),lightPower=gl.getUniformLocation(p,'lightPower');draw=n=>{gl.uniform2f(lightPos,e.player_x()-e.camera_x(),e.player_y()-e.camera_y());gl.uniform1f(lightPower,e.active()?1+e.motor_load():0.3);gl.viewport(0,0,c.width,c.height);gl.clear(gl.COLOR_BUFFER_BIT);gl.bufferSubData(gl.ARRAY_BUFFER,0,new Float32Array(e.memory.buffer,e.instance_data(),n*11));gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,n);};mode='WebGL 2';
-}catch(err){if(gl){const replacement=c.cloneNode();c.replaceWith(replacement);c=replacement;}const g=c.getContext('2d');if(!g)throw Error('No renderer available');const sprite=document.createElement('canvas');sprite.width=22;sprite.height=30;const sg=sprite.getContext('2d');uploadSprite=()=>{sg.putImageData(new ImageData(new Uint8ClampedArray(e.memory.buffer,e.sprite_data(),22*30*4).slice(),22,30),0,0);};draw=n=>{g.setTransform(c.width/960,0,0,c.height/540,0,0);g.globalAlpha=1;g.fillStyle='#18212b';g.fillRect(0,0,960,540);const a=new Float32Array(e.memory.buffer,e.instance_data(),n*11);for(let i=0;i<a.length;i+=11){g.globalAlpha=a[i+7];g.save();g.transform(a[i+9],a[i+10],-a[i+10],a[i+9],a[i],a[i+1]);if(a[i+8]>.5){g.imageSmoothingEnabled=false;g.drawImage(sprite,0,0,a[i+2],a[i+3]);}else{g.fillStyle=`rgb(${Math.round(a[i+4]*255)},${Math.round(a[i+5]*255)},${Math.round(a[i+6]*255)})`;g.fillRect(0,0,a[i+2],a[i+3]);}g.restore();}g.globalAlpha=1;};mode='Canvas 2D (WebGL unavailable)';}
+const p=gl.createProgram();
+gl.attachShader(p,shader(gl.VERTEX_SHADER,`#version 300 es
+layout(location=0) in vec4 rect;layout(location=1) in vec4 color;layout(location=2) in float textured;layout(location=3) in vec2 forward;layout(location=4) in float layer;layout(location=5) in vec4 region;
+out vec4 col;out vec2 uv;out vec2 scenePos;flat out float tex;flat out float sheet;
+void main(){vec2 corner=vec2(float(gl_VertexID%2),float(gl_VertexID/2));uv=region.xy+corner*region.zw;vec2 local=corner*rect.zw;vec2 xy=rect.xy+forward*local.x+vec2(-forward.y,forward.x)*local.y;gl_Position=vec4(xy.x/480.-1.,1.-xy.y/270.,0.,1.);col=color;tex=textured;sheet=layer;scenePos=xy;}`));
+gl.attachShader(p,shader(gl.FRAGMENT_SHADER,`#version 300 es
+precision highp float;precision highp sampler2DArray;
+in vec4 col;in vec2 uv;in vec2 scenePos;flat in float tex;flat in float sheet;uniform sampler2DArray sprites;uniform vec2 lightPos;uniform float lightPower;out vec4 frag;
+void main(){vec4 base=tex>.5?texture(sprites,vec3(uv,sheet))*col:col;if(base.a<=0.)discard;float d=length(scenePos-lightPos);float glow=exp(-d*d/36000.);frag=vec4(base.rgb*(.33+.67*glow)+vec3(.15,.085,.025)*glow*lightPower,base.a);}`));
+gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));gl.useProgram(p);
+const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,28000*stride*4,gl.DYNAMIC_DRAW);
+for(const [i,n,offset] of [[0,4,0],[1,4,16],[2,1,32],[3,2,36],[4,1,44],[5,4,48]]){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,stride*4,offset);gl.vertexAttribDivisor(i,1);}
+if(textureLayers>gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS)||Math.max(textureWidth,textureHeight)>gl.getParameter(gl.MAX_TEXTURE_SIZE))throw Error("Texture array exceeds device limits");
+const texture=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D_ARRAY,texture);
+gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+gl.texStorage3D(gl.TEXTURE_2D_ARRAY,1,gl.RGBA8,textureWidth,textureHeight,textureLayers);
+for(let layer=0;layer<sheets.length;++layer)gl.texSubImage3D(gl.TEXTURE_2D_ARRAY,0,0,0,layer,textureWidth,textureHeight,1,gl.RGBA,gl.UNSIGNED_BYTE,sheets[layer]);
+if(gl.getError()!==gl.NO_ERROR)throw Error("Texture array upload failed");
+gl.uniform1i(gl.getUniformLocation(p,'sprites'),0);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.clearColor(24/255,33/255,43/255,1);
+const lightPos=gl.getUniformLocation(p,'lightPos'),lightPower=gl.getUniformLocation(p,'lightPower');
+draw=n=>{gl.uniform2f(lightPos,e.player_x()-e.camera_x(),e.player_y()-e.camera_y());gl.uniform1f(lightPower,e.active()?1+e.motor_load():0.3);gl.viewport(0,0,c.width,c.height);gl.clear(gl.COLOR_BUFFER_BIT);gl.bufferSubData(gl.ARRAY_BUFFER,0,new Float32Array(e.memory.buffer,e.instance_data(),n*stride));gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,n);};mode='WebGL 2';
+}catch(err){
+if(gl){const replacement=c.cloneNode();c.replaceWith(replacement);c=replacement;}
+const g=c.getContext('2d');if(!g)throw Error('No renderer available');
+draw=n=>{g.setTransform(c.width/960,0,0,c.height/540,0,0);g.globalAlpha=1;g.fillStyle='#18212b';g.fillRect(0,0,960,540);const a=new Float32Array(e.memory.buffer,e.instance_data(),n*stride);for(let i=0;i<a.length;i+=stride){
+g.globalAlpha=a[i+7];g.save();g.transform(a[i+9],a[i+10],-a[i+10],a[i+9],a[i],a[i+1]);
+if(a[i+8]>.5){g.imageSmoothingEnabled=false;g.drawImage(sheets[a[i+11]],Math.round(a[i+12]*textureWidth),Math.round(a[i+13]*textureHeight),Math.round(a[i+14]*textureWidth),Math.round(a[i+15]*textureHeight),0,0,a[i+2],a[i+3]);}
+else{g.fillStyle=`rgb(${Math.round(a[i+4]*255)},${Math.round(a[i+5]*255)},${Math.round(a[i+6]*255)})`;g.fillRect(0,0,a[i+2],a[i+3]);}g.restore();}g.globalAlpha=1;};mode='Canvas 2D (WebGL unavailable)';
+}
 let audio=null,soundEnabled=true,last=0,previous='';
 function initAudio(){if(!soundEnabled)return;try{if(!audio){const A=window.AudioContext||window.webkitAudioContext;if(!A)throw Error('Web Audio unavailable');const ctx=new A(),master=ctx.createGain(),filter=ctx.createBiquadFilter(),motor=ctx.createOscillator(),sub=ctx.createOscillator(),motorGain=ctx.createGain(),subGain=ctx.createGain(),noiseGain=ctx.createGain(),noise=ctx.createBufferSource(),buffer=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate),data=buffer.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;motor.type='sawtooth';motor.frequency.value=105;sub.type='square';sub.frequency.value=52.5;motorGain.gain.value=.45;subGain.gain.value=.13;noise.buffer=buffer;noise.loop=true;noiseGain.gain.value=.12;filter.type='lowpass';filter.frequency.value=750;master.gain.value=0;motor.connect(motorGain).connect(filter);sub.connect(subGain).connect(filter);noise.connect(noiseGain).connect(filter);filter.connect(master).connect(ctx.destination);motor.start();sub.start();noise.start();audio={ctx,master,filter,motor,sub,noiseGain};}audio.ctx.resume().catch(()=>{});}catch(e){soundEnabled=false;soundButton.textContent='Sound unavailable';soundButton.setAttribute('aria-pressed','false');}}
 function updateAudio(){const load=e.motor_load();if(!audio)return;const {ctx,master,filter,motor,sub,noiseGain}=audio,t=ctx.currentTime,active=soundEnabled&&e.active(),f=108-30*load+3*Math.sin(e.time_value()*31);master.gain.setTargetAtTime(active ? .13 : 0,t,.025);motor.frequency.setTargetAtTime(f,t,.035);sub.frequency.setTargetAtTime(f/2,t,.035);filter.frequency.setTargetAtTime(780+650*load,t,.035);noiseGain.gain.setTargetAtTime(.09+.4*load,t,.03);}
@@ -48,7 +76,7 @@ function applyCommands(){
     commands.length=0;
 }
 function clearInput(){commands.length=0;heldKeys.clear();syncInput();}
-function reset(){clearInput();e.reset();e.set_saw_enabled(1);uploadSprite();}
+function reset(){clearInput();e.reset();e.set_saw_enabled(1);}
 function bindHold(id,value){
     const button=document.querySelector('#'+id);
     button.addEventListener('pointerdown',ev=>{
@@ -82,9 +110,9 @@ function frame(t){
     if(fpsStart===null){fpsStart=t;fpsFrames=0;}
     else if(t-fpsStart>=500){fpsLabel=String(Math.round((++fpsFrames)*1000/(t-fpsStart)));fpsStart=t;fpsFrames=0;}
     else ++fpsFrames;
-    applyCommands();accumulator+=dt;
+    accumulator+=dt;
     while(accumulator>=1/120){
-        e.step(1/120);accumulator-=1/120;
+        applyCommands();e.step(1/120);accumulator-=1/120;
     }
     updateAudio();resize();draw(e.render());
     botButton.disabled=!!e.running_bot();

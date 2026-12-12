@@ -207,3 +207,27 @@ for(const dt of [1/120,1/60,1/30,.035]){
  assert.equal(game.collision_storage_ok(),1);
  console.log("PASS dt="+dt+": "+game.cut_count()+"/"+game.count());
 }
+
+game.reset();
+assert.equal(game.animation_layer(),0);
+assert.equal(game.texture_layers(),2);
+assert.equal(game.instance_stride(),16);
+game.move_axes(1,0,1);
+for(let i=0;i<3;i++)game.step(1/120);
+assert.equal(game.animation_index(),3);
+assert.equal(game.animation_frame_x(),0);
+const before=game.animation_index(),beforeX=game.player_x();
+const rendered=game.render();
+const data=new Float32Array(game.memory.buffer,game.instance_data(),rendered*game.instance_stride());
+let textured=0;
+for(let i=0;i<data.length;i+=game.instance_stride())if(data[i+8]===1){assert.equal(data[i+11],1);textured++;}
+assert.equal(textured,1,"Player submits one textured instance");
+game.render();game.render();
+assert.equal(game.animation_index(),before,"Draw does not advance animation");
+assert.equal(game.player_x(),beforeX,"Draw does not advance movement");
+game.step(1/120);
+assert.equal(game.animation_frame_x(),52,"Four ticks per sprite frame");
+for(let i=4;i<32;i++)game.step(1/120);
+assert.equal(game.animation_index(),0,"Shared clip loops after 32 ticks");
+game.move(0);assert.equal(game.animation_layer(),0,"Idle uses independent texture layer");
+console.log("PASS tick-based shared animation, textured instance and draw independence");

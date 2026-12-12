@@ -38,14 +38,14 @@ class Game {
         if(bot)player.setMovement(botStage==1?1:0,(botStage==0||botStage==3)?-1:0,botStage==1?1:4);
     }
 public:
-    void reset(){
+    void reset(bool regression=false){
         bot=false;botStage=result=0;clockTime=0;
-        collision.reset();particles.reset();player.reset();saw.reset(player.position());scene.reset();scene.updateBuilding(player.position());
+        collision.reset();particles.reset();player.reset();saw.reset(player.position());scene.reset(regression);scene.updateBuilding(player.position());
     }
     void move(int x,int y,int target){if(!bot)player.setMovement(x,y,target);}
     void press(bool value){if(!bot)saw.press(value);}
     void enableSaw(bool value){if(!bot)saw.setEnabled(value);}
-    void startBot(){if(saw.isEnabled()){reset();bot=true;}}
+    void startBot(){if(saw.isEnabled()){reset(true);bot=true;}}
     bool runningBot() const{return bot;}
     int botResult() const{return result;}
     bool active() const{return saw.active(bot);}
@@ -112,6 +112,9 @@ int running_bot(){return gameInstance.runningBot();}
 int count(){return gameInstance.getScene().robotCells();}
 int roof_visible(){return gameInstance.getScene().roofVisible();}
 double enemy_x(int i){return gameInstance.getScene().enemyX(i);}
+double enemy_y(int i){return gameInstance.getScene().enemyY(i);}
+double enemy_animation(int i){return gameInstance.getScene().enemyAnimation(i);}
+int inhabitants(){return gameInstance.getScene().inhabitants();}
 int cut_count(){return gameInstance.getSaw().robotCount();}
 int terrain_cut_count(){return gameInstance.getSaw().terrainCount();}
 int bot_result(){return gameInstance.botResult();}

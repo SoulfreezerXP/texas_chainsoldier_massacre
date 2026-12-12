@@ -6,9 +6,9 @@ namespace collision {
 constexpr int ChunkSize = 32;
 constexpr int WorldColumns = 75;
 constexpr int WorldRows = 50;
-constexpr int MaxObjects = 64;
+constexpr int MaxObjects = 128;
 constexpr int MaxChunks = 512;
-constexpr int MaxQuads = 32768;
+constexpr int MaxQuads = 65536;
 // A rotated 32-unit square spans at most three cells per axis.
 constexpr int LinksPerChunk = 9;
 

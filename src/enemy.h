@@ -1,22 +1,30 @@
 #pragma once
 
 #include "collision_handler.h"
-#include "renderer.h"
+#include "player_animation.h"
+#include "crowd_mask.h"
 
 namespace game {
 // A short patrol, using the existing destructible humanoid shape.
 // No combat AI; damaged geometry remains at the contact position.
 class Enemy {
-    CollisionHandler& collision;
+    CollisionHandler* collision=nullptr;
     int id=-1;
     double homeX=0;
     int direction=1;
+    double homeY=0,range=18;
+    float speed=36;
+    bool vertical=false,legacy=false;
+    int variant=0;
+    WalkAnimation animation;
 public:
-    constexpr explicit Enemy(CollisionHandler& handler):collision(handler){}
-    int reset(int x,int y,int facing){
-        homeX=x-12;direction=facing;
+    constexpr Enemy()=default;
+    void attach(CollisionHandler& handler){collision=&handler;}
+    int resetRegression(int x,int y,int facing){
+        legacy=true;vertical=false;range=18;speed=36;
+        homeX=x-12;homeY=y-14;direction=facing;
         int cells=0;
-        id=collision.world().addGridObject({homeX,double(y-14)},Robot,24,28,2,true,[&](int localX,int localY)->U{
+        id=collision->world().addGridObject({homeX,double(y-14)},Robot,24,28,2,true,[&](int localX,int localY)->U{
             const int px=localX/2,py=localY/2;
             const bool head=py<5&&px>=3&&px<=8,body=py>=4&&py<=10&&px>=2&&px<=9;
             const bool arms=py>=5&&py<=9&&(px<2||px>9);
@@ -34,31 +42,69 @@ public:
         });
         return cells;
     }
-    const Object& pose() const{return collision.world().objects[id];}
+    int reset(int x,int y,int type,int facing,bool walkVertical,float walkSpeed,double patrolRange){
+        legacy=false;homeX=x;homeY=y;variant=type;direction=facing;
+        vertical=walkVertical;speed=walkSpeed;range=patrolRange;animation.reset();
+        animation.update(float(type)*.035f,true,speed>0);
+        constexpr U colors[]={0x747e54,0x596f88,0x986047,0x786080};
+        int cells=0;
+        id=collision->world().addGridObject({double(x),double(y)},Robot,52,52,2,true,[&](int lx,int ly)->U{
+            if(!(CrowdMask[variant][ly/2]&(1u<<(lx/2))))return 0;
+            ++cells;return colors[variant];
+        },{26,26});
+        if(id>=0)face();
+        return cells;
+    }
+    const Object& pose() const{return collision->world().objects[id];}
+    bool valid() const{return id>=0;}
+    void face(){
+        const double fx=vertical?0:direction,fy=vertical?direction:0;
+        const double a=vertical?(direction>0?HalfPi:3*HalfPi):(direction>0?0:Pi);
+        collision->world().setPose(id,pose().position,a,fx,fy);
+    }
+    double animationPosition() const{return animation.position();}
+    SpriteFrame frame() const{
+        const int index=speed>0?1+walkSequence.frames[animation.index()]:0;
+        return {3,index*52,variant*52,52,52};
+    }
     bool damaged() const{
         const auto& o=pose();
         for(int i=o.firstChunk;i<o.firstChunk+o.chunkCount;++i)
-            if(collision.world().chunks[i].fineActive)return true;
+            if(collision->world().chunks[i].fineActive)return true;
         return false;
     }
     void update(float dt){
-        if(damaged())return;
+        if(!valid()||damaged()||speed<=0)return;
         const auto p=pose().position;
-        const double x=p.x+direction*36*dt;
-        if(absolute(x-homeX)>18){direction=-direction;return;}
-        if(!collision.tryMove(id,{x,p.y},{0,0,WorldWidth-24,WorldHeight-28},isTerrain))
-            direction=-direction;
+        const double d=direction*speed*dt;
+        const WorldCoordinates next{p.x+(vertical?0:d),p.y+(vertical?d:0)};
+        const double distance=vertical?next.y-homeY:next.x-homeX;
+        if(absolute(distance)>range){
+            direction=-direction;if(!legacy)face();return;
+        }
+        const Bounds limits=legacy?Bounds{0,0,WorldWidth-24,WorldHeight-28}:Bounds{26,26,WorldWidth-26,WorldHeight-26};
+        const bool moved=collision->tryMove(id,next,limits,isTerrain);
+        if(!moved){direction=-direction;if(!legacy)face();}
+        if(!legacy)animation.update(dt*.65f,moved,true);
     }
     template<class Target>
     void draw(Target& target) const{
-        const auto& world=collision.world();
+        if(!valid())return;
+        const auto& world=collision->world();
         const auto& o=pose();
         if(!intersects(world.objectBounds(id),target.view()))return;
+        const auto image=frame();
+        if(!legacy&&!damaged()){target.sprite(o.position,o.cosine,o.sine,image);return;}
         for(int chunk=o.firstChunk;chunk<o.firstChunk+o.chunkCount;++chunk){
             const auto shape=world.chunks[chunk].layer2;
             for(int i=shape.first;i<shape.first+shape.count;++i){
                 const auto& q=world.quads[i];
-                if(q.alive)target.quad(world.worldQuad(chunk,q),q.color);
+                if(!q.alive)continue;
+                if(legacy)target.quad(world.worldQuad(chunk,q),q.color);
+                else {
+                    const auto& c=world.chunks[chunk];
+                    target.texturedQuad(world.worldQuad(chunk,q),{image.layer,image.x+int(c.offset.x+q.x),image.y+int(c.offset.y+q.y),int(q.width),int(q.height)});
+                }
             }
         }
     }

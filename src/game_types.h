@@ -8,7 +8,7 @@ using U = unsigned;
 extern "C" double sine(double);
 extern "C" double cosine(double);
 
-constexpr int W=960,H=540,TerrainUnit=4,Max=14000,EnemyCount=3;
+constexpr int W=960,H=540,TerrainUnit=4,Max=14000,EnemyCount=55,RegressionEnemyCount=3;
 constexpr double WorldWidth=WorldColumns*ChunkSize,WorldHeight=WorldRows*ChunkSize;
 constexpr int TicksPerSecond=120;
 constexpr float FixedDt=1.f/TicksPerSecond;

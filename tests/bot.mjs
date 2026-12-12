@@ -217,7 +217,7 @@ for(const dt of [1/120,1/60,1/30,.035]){
 
 game.reset();
 assert.equal(game.animation_layer(),0);
-assert.equal(game.texture_layers(),3);
+assert.equal(game.texture_layers(),4);
 assert.equal(game.instance_stride(),16);
 game.move_axes(1,0,1);
 for(let i=0;i<3;i++)game.step(1/120);
@@ -266,3 +266,16 @@ assert.equal(game.enemy_x(0),enemyBeforeDraw,"Draw does not move enemies");
 advance(1);assert.ok(Math.abs(game.enemy_x(0)-enemyStart)<=18.01,"Bounded patrol");
 assert.equal(game.collision_storage_ok(),1);
 console.log("PASS moving destructible enemy and read-only draw");
+
+// Normal play uses the larger animated crowd, the original bot keeps its 3 targets.
+game.reset();assert.equal(game.inhabitants(),55);
+assert.equal(game.collision_storage_ok(),1);
+const walkers=Array.from({length:50},(_,i)=>[game.enemy_x(i+5),game.enemy_y(i+5),game.enemy_animation(i+5)]);
+const standing=[game.enemy_x(4),game.enemy_y(4)];
+advance(.25);
+assert.ok(walkers.filter(([x,y],i)=>Math.hypot(game.enemy_x(i+5)-x,game.enemy_y(i+5)-y)>5).length>=45);
+assert.ok(walkers.filter(([x,y,a],i)=>game.enemy_animation(i+5)!==a).length>=45);
+assert.deepEqual([game.enemy_x(4),game.enemy_y(4)],standing);
+const beforeCrowd=game.enemy_animation(5);game.render();game.render();assert.equal(game.enemy_animation(5),beforeCrowd);
+assert.equal(game.collision_storage_ok(),1);
+console.log("PASS 50 outdoor walkers, 5 indoor inhabitants and shared animation");

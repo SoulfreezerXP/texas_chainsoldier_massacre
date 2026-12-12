@@ -13,13 +13,13 @@ add_custom_command(
         -Wl,--no-entry -Wl,--export-all -Wl,--allow-undefined -Wl,--strip-all
         "${CMAKE_CURRENT_SOURCE_DIR}/src/experiment.cpp" -o "${WASM_FILE}"
     DEPENDS src/experiment.cpp src/collision_world.h src/saw_geometry.h
-        src/game_types.h src/renderer.h src/player_animation.h src/collision_handler.h src/particle_system.h src/saw.h src/player.h src/scene.h src/enemy.h src/building_visual.h
+        src/game_types.h src/renderer.h src/player_animation.h src/collision_handler.h src/particle_system.h src/saw.h src/player.h src/scene.h src/enemy.h src/crowd_mask.h src/building_visual.h
     VERBATIM)
 add_custom_command(
     OUTPUT "${HTML_FILE}"
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_wasm.py"
         "${CMAKE_CURRENT_SOURCE_DIR}/web/template.html" "${WASM_FILE}" "${HTML_FILE}"
-    DEPENDS "${WASM_FILE}" web/template.html tools/embed_wasm.py assets/player-idle.png assets/player-walk.png assets/environment.png "assets/CHAINSAW OVERDRIVE.mp3"
+    DEPENDS "${WASM_FILE}" web/template.html tools/embed_wasm.py assets/player-idle.png assets/player-walk.png assets/environment.png assets/crowd.png "assets/CHAINSAW OVERDRIVE.mp3"
     VERBATIM)
 add_custom_target(game ALL DEPENDS "${HTML_FILE}")
 enable_testing()

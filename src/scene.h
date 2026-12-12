@@ -7,10 +7,11 @@ namespace game {
 // Static level content and its provisional material artwork.
 // Individual geometry remains in the unchanged CollisionWorld.
 class Scene {
+    CollisionHandler& collision;
     CollisionWorld& world;
     Enemy enemies[EnemyCount];
     BuildingVisual building{{1000,560},{16,16,544,464},{2,464,0,560,480}};
-    int n=0;
+    int n=0,enemyCount=0;
     void addTerrain(int x,int y,int w,int h,int tag,int holeLeft=0,int holeTop=0,int holeRight=0,int holeBottom=0,U art=1){
         world.addGridObject({double(x),double(y)},tag,w,h,TerrainUnit,tag!=Steel,[=](int localX,int localY)->U{
             const int wx=x+localX,wy=y+localY;
@@ -19,11 +20,10 @@ class Scene {
         });
     }
 public:
-    constexpr explicit Scene(CollisionHandler& handler):world(handler.world()),
-        enemies{Enemy(handler),Enemy(handler),Enemy(handler)}{}
+    constexpr explicit Scene(CollisionHandler& handler):collision(handler),world(handler.world()),enemies{}{}
     int robotCells() const{return n;}
-    void reset(){
-        n=0;
+    void reset(bool regression=false){
+        n=0;enemyCount=0;
         // Keep the original house footprint and holes, without overlapping walls.
         addTerrain(1000,560,544,16,Wood);
         addTerrain(1000,1024,544,16,Wood,1240,1024,1320,1040);
@@ -37,16 +37,46 @@ public:
         addTerrain(1040,600,108,36,Furniture,0,0,0,0,4); // bed
         addTerrain(1480,600,40,44,Steel);
         constexpr int tx[]={1280,1280,1400},ty[]={930,740,700};
-        for(int e=0;e<EnemyCount;++e)n+=enemies[e].reset(tx[e],ty[e],e%2?-1:1);
+        for(auto& enemy:enemies)enemy.attach(collision);
+        if(regression){
+            for(int e=0;e<RegressionEnemyCount;++e)n+=enemies[enemyCount++].resetRegression(tx[e],ty[e],e%2?-1:1);
+            return;
+        }
+        const auto spawn=[&](int x,int y,int variant,int direction,bool vertical,float speed,double range){
+            n+=enemies[enemyCount++].reset(x,y,variant,direction,vertical,speed,range);
+        };
+        // Five indoor inhabitants; one standing, four walking.
+        spawn(1280,930,0,1,false,36,18);
+        spawn(1280,740,3,-1,false,52,58);
+        spawn(1400,700,1,1,true,49,50);
+        spawn(1370,930,2,-1,false,44,55);
+        spawn(1200,670,3,1,false,0,0);
+        // Fifty outdoor pedestrians on staggered, bounded patrols.
+        // Leave the doorway and initial player position free.
+        for(int i=0;i<30;++i){
+            const int row=i/10,col=i%10;
+            const int x=650+col*119+(row%2)*18;
+            const int y=1100+row*125+(i*17)%23;
+            spawn(x,y,i%4,i%2?1:-1,row%2==1,48.f+(i%7)*7,42+(i%4)*12);
+        }
+        for(int i=0;i<20;++i){
+            const int side=i/10,j=i%10;
+            const int x=(side?1680:680)+(j%3)*93;
+            const int y=490+(j/3)*153+(j%3)*27;
+            spawn(x,y,i%4,i%2?-1:1,j%2==0,48.f+(i%6)*8,48+(i%3)*15);
+        }
     }
-    void update(float dt){for(auto& enemy:enemies)enemy.update(dt);}
+    void update(float dt){for(int i=0;i<enemyCount;++i)enemies[i].update(dt);}
     void updateBuilding(WorldCoordinates position){building.update(position);}
     bool roofVisible() const{return building.roofVisible();}
     template<class Target>
     void drawOverhead(Target& renderer) const{building.draw(renderer);}
-    double enemyX(int i) const{return i>=0&&i<EnemyCount?enemies[i].pose().position.x:0;}
+    int inhabitants() const{return enemyCount;}
+    double enemyX(int i) const{return i>=0&&i<enemyCount&&enemies[i].valid()?enemies[i].pose().position.x:0;}
+    double enemyY(int i) const{return i>=0&&i<enemyCount&&enemies[i].valid()?enemies[i].pose().position.y:0;}
+    double enemyAnimation(int i) const{return i>=0&&i<enemyCount?enemies[i].animationPosition():0;}
     template<class Target>
-    void drawEnemies(Target& target) const{for(const auto& enemy:enemies)enemy.draw(target);}
+    void drawEnemies(Target& target) const{for(int i=0;i<enemyCount;++i)enemies[i].draw(target);}
     // Repeat authored material regions at their native world-pixel scale.
     template<class Target>
     static void tileArea(Target& target,int x,int y,int w,int h,SpriteFrame frame){

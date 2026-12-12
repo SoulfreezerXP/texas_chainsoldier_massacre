@@ -30,7 +30,7 @@ try {
 const bytes=Uint8Array.from(atob(WASM_BASE64),c=>c.charCodeAt(0));
 const {instance}=await WebAssembly.instantiate(bytes,{env:{sine:Math.sin,cosine:Math.cos}}),e=instance.exports;
 // Load authored sheet layers once, before starting the game loop.
-const sheets=await Promise.all(["__PLAYER_IDLE__","__PLAYER_WALK__","__ENVIRONMENT__"].map(encoded=>new Promise((resolve,reject)=>{
+const sheets=await Promise.all(["__PLAYER_IDLE__","__PLAYER_WALK__","__ENVIRONMENT__","__CROWD__"].map(encoded=>new Promise((resolve,reject)=>{
     const image=new Image();image.onload=()=>resolve(image);image.onerror=()=>reject(Error("Sprite sheet failed to load"));
     image.src="data:image/png;base64,"+encoded;
 })));
@@ -145,7 +145,7 @@ function frame(t){
     }
     updateAudio();draw(e.render());
     botButton.disabled=!!e.running_bot();
-    const label=fpsLabel+' FPS\nMovement + saw\n'+e.cut_count()+'/'+e.count()+' pixels\n'+e.particle_count()+' particles\n'+e.terrain_cut_count()+' wall/furniture cells'+(mode==='WebGL 2'?'\n1 draw call':'')+(e.bot_result()===1?'\nBot test passed':e.bot_result()===-1?'\nBot test failed':'');
+    const label=fpsLabel+' FPS\n'+e.inhabitants()+' inhabitants\nMovement + saw\n'+e.cut_count()+'/'+e.count()+' pixels\n'+e.particle_count()+' particles\n'+e.terrain_cut_count()+' wall/furniture cells'+(mode==='WebGL 2'?'\n1 draw call':'')+(e.bot_result()===1?'\nBot test passed':e.bot_result()===-1?'\nBot test failed':'');
     if(label!==previous){status.textContent=label;previous=label;}
     requestAnimationFrame(frame);
 }

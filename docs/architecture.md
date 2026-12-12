@@ -57,3 +57,7 @@ that same origin. Simulation coordinates and collision remain unrounded.
 ## Visual prototype with roof and music
 
 BuildingVisual owns a local interior region and roof visibility. Scene updates it from the final player position after simulation, and submits its roof after the world and effects. No generic render-layer framework or new building collision shape. The three texture-array sheets are now 1024 x 512; furniture artwork is mapped from its full image to the surviving geometry as before. The test MP3 is embedded in the standalone HTML and loops after user interaction, with the existing sound toggle. Simulation and collision dimensions are unchanged.
+
+## Crowd playtest
+
+Normal play creates 55 Enemy objects: 50 outdoor walkers, four walking indoor inhabitants and one standing inhabitant, using four shared whole-object sprite variants. Each has an independent WalkAnimation cursor, bounded patrol and geometry in the existing CollisionWorld. The conservative 2-unit mask is the union of authored poses. Intact characters draw one full frame; damaged characters freeze and draw surviving texture regions using chunk/quad offsets. Existing bot mode deliberately retains the original three stationary targets and original geometry for deterministic regression coverage. No new AI, combat, actor collision policy or general framework. Object and quad pool limits increased for the crowd; texture array has four layers (8 MiB).

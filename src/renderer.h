@@ -4,7 +4,7 @@
 
 namespace game {
 // Texture array resource dimensions; no object-specific animation data.
-constexpr int SheetWidth=1024,SheetHeight=512,SheetLayers=3;
+constexpr int SheetWidth=1024,SheetHeight=512,SheetLayers=4;
 struct SpriteFrame { int layer,x,y,width,height; };
 
 // One CPU submission buffer; the browser owns the actual GPU resource.
